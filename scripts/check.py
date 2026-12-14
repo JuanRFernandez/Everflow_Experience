@@ -94,7 +94,7 @@ ACCREDITED = re.compile(  # IATA's TIDS terms: a TIDS code is no accreditation (
     r'\bIATA[-\s]+(?:accredited|akkreditiert\w*|acreditad[oa]s?)\b|\baccredited\s+(?:by|with)\s+(?:the\s+)?IATA\b'
     r'|\bvon\s+der\s+IATA\s+akkreditiert|\bacreditad[oa]s?\s+(?:por|pela|pelo|ante)\s+(?:la\s+|a\s+|o\s+)?IATA\b', re.I)
 READABLE = re.compile(r'\b(?:alt|title|aria-label|placeholder|content|label|data-title|data-[\w-]*label|data-one|data-many'
-                      r'|data-play|data-pause)\s*=\s*"([^"]*)"', re.I)  # attributes whose text a visitor sees or hears
+                      r'|data-play|data-pause|data-i18n|data-offer)\s*=\s*"([^"]*)"', re.I)  # attributes whose text a visitor sees or hears
 ALTERNATE = re.compile(r'<link rel="alternate" hreflang="[^"]+" href="https://everflowexperience\.com(/[^"]*)"')
 CANONICAL = re.compile(r'<link rel="canonical" href="https://everflowexperience\.com(/[^"]*)"')
 SIZE = re.compile(r'-\d+\.webp$')  # the width suffix of a photo file: laax-800.webp -> laax

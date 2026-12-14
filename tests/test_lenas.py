@@ -114,8 +114,8 @@ with sync_playwright() as pw:
     check(href == '/enquire/?destination=las-lenas&stay=apartments-las-lenas&type=apartment', f'the card button ({href})')
     pg.click('#stay-grid > .card:not([hidden]) .card-enquire')
     pg.wait_for_url('**/enquire/**')
-    check(pg.input_value('#f-destination') == 'las-lenas' and pg.input_value('#f-stay') == 'apartments-las-lenas'
-          and pg.input_value('#f-type') == 'apartment', 'the enquiry is pre-filled: Las Leñas, the apartments, apartment')
+    ticked = pg.eval_on_selector_all('#enquiry input:checked', 'els => els.filter(e => e.type === "checkbox").map(e => e.name + "=" + e.value)')
+    check(ticked == ['destination=las-lenas', 'type=apartment', 'stay=apartments-las-lenas'], f'the enquiry is pre-filled: Las Leñas, apartment, the apartments ({ticked})')
 
     # ---- the stay page
     pg.goto(BASE + '/stay/apartments-las-lenas/')
