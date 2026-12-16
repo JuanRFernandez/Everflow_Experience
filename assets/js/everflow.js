@@ -157,172 +157,340 @@
     });
   }
 
-  /* ---------- enquiry: prefill from the link, open the visitor's own e-mail or WhatsApp ---------- */
+  /* ---------- enquiry: the choices are linked, a link fills the form in (several values each:
+     ?destination=zermatt,megeve&type=chalet&house=Chalet%20141&adults=2&date_from=2027-02-06; the contact after #,
+     which never reaches a server), the address keeps the trip, and the message opens in the visitor's own e-mail app
+     or WhatsApp. Every choice is a native checkbox: what an assistant ticks counts as much as a click. ---------- */
   function initEnquiry() {
     var form = $('#enquiry');
     if (!form) return;
     var status = $('#form-status');
-    var words = {};  // the page's language: the Spanish and Portuguese pages carry their texts in data-i18n
+    var words = {};  // the page's texts for the script, in its language
     try { words = JSON.parse(form.getAttribute('data-i18n') || '{}'); } catch (err) { words = {}; }
-    function say(key, english) { return (words[key] || english).replace('{email}', form.getAttribute('data-email')); }
+    function say(key, vars) {
+      var s = words[key] || '';
+      Object.keys(vars || {}).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+      return s.split('{email}').join(form.getAttribute('data-email'));
+    }
+    function boxes(name) { return $$('input[name="' + name + '"]', form); }
+    function chosen(name) { return boxes(name).filter(function (b) { return b.checked; }); }
+    function values(name) { return chosen(name).map(function (b) { return b.value; }); }
+    function kindsOf(el) { return (el.getAttribute('data-types') || '').split(' ').filter(Boolean); }
+    function meets(a, b) { return a.some(function (x) { return b.indexOf(x) >= 0; }); }
+    function field(name) { var el = form.elements[name]; return el && el.value ? el.value.trim() : ''; }
+    function labelOf(input) { return form.querySelector('label[for="' + input.id + '"]'); }
+    function nameOf(input) {  // the visible name of a choice or a field, without its "on request" mark and its "*"
+      var label = labelOf(input);
+      if (!label) return input.value;
+      var copy = label.cloneNode(true);
+      $$('.on-request, .req', copy).forEach(function (n) { n.parentNode.removeChild(n); });
+      return copy.textContent.trim();
+    }
+    function list(items) {  // "Laax and Megève", "Laax, Megève and Zermatt", in the page's language
+      if (items.length < 2) return items.join('');
+      var last = items[items.length - 1], s = say('and', { a: items.slice(0, -1).join(', '), b: last });
+      if (form.getAttribute('data-lang') === 'es' && /^h?[ií](?![aeoáéó])/i.test(last) && / y $/.test(s.slice(0, s.length - last.length))) {
+        s = s.slice(0, s.length - last.length - 3) + ' e ' + last;  // Spanish writes "e" before the sound i: "Zermatt e Innsbruck"
+      }
+      return s;
+    }
+    var dests = boxes('destination'), kinds = boxes('type'), stays = boxes('stay'), houses = boxes('house');
+    var advise = form.elements.advise, flexible = form.elements.flexible;
+    var stayList = $('[data-stay-list]', form), stayHint = $('[data-stay-hint]', form), showAll = $('[data-show-all]', form);
+    var stayNote = $('[data-stay-note]', form), offerLines = $('[data-offer-lines]', form);
+    var from = form.elements.date_from, to = form.elements.date_to;
+    var children = form.elements.children, agesField = form.elements.ages.closest('.field');
+    var expanded = false;  // the visitor asked to see every stay before choosing a destination or a type
+    function houseList(stay) { var t = toggleOf(stay); return t && document.getElementById(t.getAttribute('aria-controls')); }
+    function toggleOf(stay) { return form.querySelector('.house-toggle[aria-controls="houses-' + stay.value + '"]'); }
+    function stayOf(house) { return stays.filter(function (s) { return s.value === house.getAttribute('data-stay'); })[0]; }
+
+    /* Where to stay follows the destinations and types; it is filtered again only when one of those changes, so a
+       stay the visitor has just unticked stays where it is (and keeps the focus) until then. */
+    function refresh(refilter) {
+      var places = values('destination'), ks = values('type'), picked = chosen('stay');
+      // the list closes only on a new filter: unticking the last stay leaves it, and the focus, where they are
+      var open = expanded || places.length || ks.length || picked.length || (!refilter && !stayList.hidden);
+      stayList.hidden = !open;
+      stayHint.hidden = !!open;
+      showAll.hidden = !!open;
+      var fitting = stays.filter(function (s) {
+        return (!places.length || places.indexOf(s.getAttribute('data-place')) >= 0) && (!ks.length || meets(kindsOf(s), ks));
+      });
+      if (refilter) {
+        stays.forEach(function (s) { s.parentNode.hidden = fitting.indexOf(s) < 0 && !s.checked; });
+        houses.forEach(function (h) { h.parentNode.hidden = !!ks.length && !meets(kindsOf(h), ks) && !h.checked; });
+        $$('[data-country]', stayList).forEach(function (g) {
+          g.hidden = !$$('input[name="stay"]', g).some(function (s) { return !s.parentNode.hidden; });
+        });
+      }
+      stays.forEach(function (s) {  // a chosen collection offers its houses: as many as the types leave
+        var t = toggleOf(s);
+        if (!t) return;
+        var own = $$('input[name="house"]', houseList(s)).filter(function (h) { return !h.parentNode.hidden; }).length;
+        var count = $('[data-count]', t);
+        if (count) count.textContent = own;
+        t.hidden = !s.checked || s.parentNode.hidden || !own;
+        houseList(s).hidden = t.hidden || t.getAttribute('aria-expanded') !== 'true';
+      });
+      // the types: one that the chosen destinations (and the chosen stays) lack stays open, marked "on request"
+      var withStays = chosen('destination').filter(function (d) { return kindsOf(d).length; });
+      var reach = [];
+      withStays.concat(picked).forEach(function (x) { kindsOf(x).forEach(function (k) { if (reach.indexOf(k) < 0) reach.push(k); }); });
+      kinds.forEach(function (k) { $('.on-request', labelOf(k)).hidden = !withStays.length || reach.indexOf(k.value) >= 0; });
+      var offers = withStays.map(function (d) { return d.getAttribute('data-offer'); }).filter(Boolean);
+      offerLines.textContent = '';
+      offers.forEach(function (text) { var li = document.createElement('li'); li.textContent = text; offerLines.appendChild(li); });
+      offerLines.hidden = !offers.length;
+      // the notes under Where to stay: a destination without a listed stay, and choices that no listed stay fits
+      var notes = [];
+      var bare = chosen('destination').filter(function (d) { return !kindsOf(d).length; }).map(nameOf);
+      if (bare.length) notes.push(say('none_here', { places: list(bare) }));
+      if (withStays.length && !fitting.length) notes.push(say('nothing'));
+      stayNote.textContent = '';
+      notes.forEach(function (text) { var p = document.createElement('p'); p.textContent = text; stayNote.appendChild(p); });
+      stayNote.hidden = !notes.length;
+      if (!refilter || (!places.length && !ks.length)) return '';
+      return fitting.length ? say(fitting.length === 1 ? 'one_fits' : 'many_fit', { n: fitting.length }) : notes.join(' ');
+    }
+
+    /* the link: several values per key, comma-separated or repeated; what the page does not know is left out */
     var params = new URLSearchParams(location.search);
-    ['destination', 'type', 'stay', 'house', 'interest'].forEach(function (key) {  // the link of a card fills the form in
-      var value = params.get(key);
-      var select = form.elements[key];
-      if (!value || !select) return;
-      for (var i = 0; i < select.options.length; i++) {
-        if (select.options[i].value === value) { select.value = value; break; }
-      }
+    function many(key) {
+      var out = [];
+      params.getAll(key).forEach(function (v) {
+        v.split(',').forEach(function (x) { x = x.trim(); if (x && out.indexOf(x) < 0) out.push(x); });
+      });
+      return out;
+    }
+    function tick(list, wanted) { list.forEach(function (b) { if (wanted.indexOf(b.value) >= 0) b.checked = true; }); }
+    tick(dests, many('destination'));
+    tick(kinds, many('type'));
+    tick(stays, many('stay'));
+    tick(boxes('interest'), many('interest'));
+    tick(houses, many('house'));
+    houses.forEach(function (h) {  // a house brings its collection, with the list of houses open
+      if (!h.checked) return;
+      var s = stayOf(h);
+      if (s) { s.checked = true; toggleOf(s).setAttribute('aria-expanded', 'true'); }
     });
-    /* Destination, stay, type and house are linked: the list the visitor just changed leads, the others follow.
-       The full lists are kept apart; a list is emptied and refilled with the options that fit (an option marked
-       hidden is still shown by iOS). A value that no longer fits goes back to "No preference". */
-    var dest = form.elements.destination, type = form.elements.type, stay = form.elements.stay, house = form.elements.house;
-    var houseField = house && house.closest('.field');
-    var softType = false;  // a type the script took from the chosen stay: shown, but it does not narrow the stays
-    function groups(select) {
-      return $$('optgroup', select).map(function (g) {
-        return { label: g.label, stay: g.getAttribute('data-stay'), options: $$('option', g) };
-      });
+    var yes = /^(1|true|yes)$/i;
+    if (yes.test(params.get('advise') || '')) advise.checked = true;
+    if (yes.test(params.get('flexible') || '')) flexible.checked = true;
+    var iso = /^\d{4}-\d{2}-\d{2}$/;
+    [['date_from', from], ['date_to', to]].forEach(function (d) { var v = params.get(d[0]) || ''; if (iso.test(v)) d[1].value = v; });
+    ['adults', 'children', 'rooms'].forEach(function (k) { var v = (params.get(k) || '').trim(); if (/^\d{1,3}$/.test(v)) form.elements[k].value = v; });
+    var dates = params.get('dates');
+    if (dates) form.elements.dates.value = dates.slice(0, 200);
+    var reply = params.get('reply');
+    if (reply === 'whatsapp' || reply === 'email') form.elements.reply.value = reply;
+    /* the contact and the children's ages come after #: that part never reaches a server; it fills the form and
+       leaves the address at once */
+    var contact = location.hash.slice(1);
+    if (/(^|&)(name|email|phone|message|ages)=/.test(contact)) {
+      var c = new URLSearchParams(contact);
+      ['name', 'email', 'phone', 'message', 'ages'].forEach(function (k) { var v = c.get(k); if (v) form.elements[k].value = v.slice(0, k === 'message' ? 4000 : 200); });
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* the address keeps it */ }
     }
-    var allStays = stay ? groups(stay) : [], allHouses = house ? groups(house) : [];
-    var allTypes = type ? $$('option', type).filter(function (o) { return o.value; }) : [];  // hotel, chalet, apartment
-    function hasType(option, kind) { return !kind || (option.getAttribute('data-types') || '').split(' ').indexOf(kind) >= 0; }
-    function typesOf(options) {  // the types the stays in reach have, in the order of the list
-      var found = [];
-      options.forEach(function (o) {
-        (o.getAttribute('data-types') || '').split(' ').forEach(function (k) { if (k && found.indexOf(k) < 0) found.push(k); });
-      });
-      return found;
-    }
-    function refillTypes() {  // "Not sure yet" stays; a type is offered only where a stay of that type is in reach
-      var picked = stay.value ? stay.options[stay.selectedIndex] : null;
-      var place = dest.value;
-      var reach = picked ? typesOf([picked]) : typesOf(allStays.reduce(function (acc, g) { return acc.concat(g.options); }, [])
-        .filter(function (o) { return !place || o.getAttribute('data-place') === place; }));
-      if (!reach.length) reach = allTypes.map(function (o) { return o.value; });  // a destination without a listed stay: we arrange on request
-      var chosen = type.value;
-      allTypes.forEach(function (o) { if (o.parentNode) type.removeChild(o); });
-      allTypes.forEach(function (o) { if (reach.indexOf(o.value) >= 0) type.appendChild(o); });
-      type.value = chosen;
-      if (type.selectedIndex < 0) { type.value = ''; softType = false; }
-    }
-    function refill(select, all, fits) {
-      var chosen = select.value, kept = 0;
-      $$('optgroup', select).forEach(function (g) { select.removeChild(g); });
-      all.forEach(function (g) {
-        var options = g.options.filter(function (o) { return fits(g, o); });
-        if (!options.length) return;
-        var el = document.createElement('optgroup');
-        el.label = g.label;
-        options.forEach(function (o) { el.appendChild(o.cloneNode(true)); });
-        select.appendChild(el);
-        kept += options.length;
-      });
-      select.value = chosen;
-      if (select.selectedIndex < 0) select.value = '';
-      return kept;
-    }
-    function sync(source) {
-      if (!dest || !type || !stay) return;
-      if (source === 'type') softType = false;  // the visitor chose the type: it narrows the stays
-      if (source === 'stay') {
-        var picked = stay.value ? stay.options[stay.selectedIndex] : null;
-        if (picked) {
-          dest.value = picked.getAttribute('data-place') || '';
-          var kinds = (picked.getAttribute('data-types') || '').split(' ').filter(Boolean);
-          if (kinds.length === 1) {
-            if (type.value !== kinds[0]) { type.value = kinds[0]; softType = true; }  // a hotel: its type, shown
-          } else if (softType || (type.value && kinds.indexOf(type.value) < 0)) {
-            type.value = ''; softType = false;  // a chalet or an apartment: the guest says which; a type the stay lacks goes
-          }
-        } else if (softType) { type.value = ''; softType = false; }
-      } else if (stay.value) {  // the destination (or the type) leads: a stay that lies elsewhere goes before the types are judged
-        var cur = stay.options[stay.selectedIndex];
-        if (dest.value && cur.getAttribute('data-place') !== dest.value) { stay.value = ''; if (softType) { type.value = ''; softType = false; } }
-      }
-      refillTypes();
-      var place = dest.value, kind = softType ? '' : type.value;
-      if (source !== 'stay') {  // a chosen stay leaves its own list as it is, so the visitor can go on through it (also by arrow keys)
-        refill(stay, allStays, function (g, o) { return (!place || o.getAttribute('data-place') === place) && hasType(o, kind); });
-        if (!stay.value && softType) { type.value = ''; softType = false; }  // the stay that set the type is gone
-      }
-      if (house) {
-        var n = refill(house, allHouses, function (g, o) { return g.stay === stay.value && hasType(o, type.value); });
-        if (houseField) {
-          var was = !houseField.hidden;
-          houseField.hidden = n === 0;  // only "No preference" left: the field goes
-          houseField.parentNode.classList.toggle('field-row--single', n === 0);  // the Type field takes the row
-          if (source && n > 0 && !was) status.textContent = say('houses', 'House: {n} houses of this stay to choose from.').replace('{n}', n);
-          else if (source && n === 0 && was) status.textContent = say('no_houses', 'House: this stay has no separate houses.');
+
+    /* the address keeps the trip, never the contact or free text: a reload, the Back button or another language
+       (the language menu follows) find the same choices */
+    var langLinks = $$('.lang-list a').map(function (a) { return [a, a.getAttribute('href').split('?')[0]]; });
+    var writing = null;
+    function write() {
+      window.clearTimeout(writing);
+      writing = window.setTimeout(function () {
+        var q = [];
+        ['destination', 'type', 'stay', 'interest'].forEach(function (k) { var v = values(k); if (v.length) q.push(k + '=' + v.join(',')); });
+        values('house').forEach(function (v) { q.push('house=' + encodeURIComponent(v)); });
+        if (advise.checked) q.push('advise=1');
+        if (iso.test(from.value)) q.push('date_from=' + from.value);
+        if (iso.test(to.value)) q.push('date_to=' + to.value);
+        if (flexible.checked) q.push('flexible=1');
+        ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) q.push(k + '=' + v); });
+        if (form.elements.reply.value === 'whatsapp') q.push('reply=whatsapp');
+        var s = q.length ? '?' + q.join('&') : '';
+        if (location.search !== s) {
+          try { history.replaceState(null, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
         }
-      }
+        langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
+      }, 250);
     }
-    [dest, type, stay].forEach(function (select) {
-      if (select) select.addEventListener('change', function () { sync(select.name); });
+
+    function ages() {  // the ages, once there are children
+      var n = parseInt(field('children'), 10);
+      agesField.hidden = !(n > 0);
+    }
+    function phoneNeeded() { form.elements.phone.setAttribute('aria-required', form.elements.reply.value === 'whatsapp' ? 'true' : 'false'); }
+    function today(add) {  // the date of this device, never UTC: in Buenos Aires at 22:00 it is still today
+      var d = new Date();
+      return (d.getFullYear() + (add || 0)) + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+    function set(el, key, value) { if (el[key] !== value) el[key] = value; }
+    function limits() {  // set here, not in the page: a page built yesterday knows nothing of today
+      // only when they change: Chrome rebuilds a date field whose min or max is assigned, and loses the year being typed
+      set(from, 'min', today());
+      set(from, 'max', today(3));
+      set(to, 'max', today(3));
+      set(to, 'min', iso.test(from.value) && from.value > today() ? from.value : today());
+    }
+
+    dests.concat(kinds).forEach(function (b) {
+      b.addEventListener('change', function () { var line = refresh(true); status.textContent = line; write(); });
     });
-    sync(stay && stay.value ? 'stay' : '');  // a stay in the link is the most concrete wish: it corrects a destination that does not match
-    function label(name) {
-      var el = form.elements[name];
-      if (!el || !el.value) return '';
-      return el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value.trim();
+    stays.forEach(function (s) {
+      s.addEventListener('change', function () {
+        if (!s.checked) {  // a collection let go takes its houses with it
+          houses.forEach(function (h) { if (h.getAttribute('data-stay') === s.value) h.checked = false; });
+          var t = toggleOf(s);
+          if (t) t.setAttribute('aria-expanded', 'false');
+        }
+        refresh(false);
+        write();
+      });
+    });
+    houses.forEach(function (h) {
+      h.addEventListener('change', function () { var s = stayOf(h); if (h.checked && s) s.checked = true; refresh(false); write(); });
+    });
+    $$('.house-toggle', form).forEach(function (t) {
+      t.addEventListener('click', function () {
+        t.setAttribute('aria-expanded', t.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+        refresh(false);
+      });
+    });
+    $('button', showAll).addEventListener('click', function () {
+      expanded = true;
+      refresh(true);
+      var first = stays.filter(function (s) { return !s.parentNode.hidden; })[0];
+      if (first) first.focus();  // the button is gone: the keyboard goes on with the first stay
+    });
+    boxes('interest').concat([advise, flexible]).forEach(function (b) { b.addEventListener('change', write); });
+    boxes('reply').forEach(function (b) { b.addEventListener('change', function () { phoneNeeded(); write(); }); });
+    [from, to].forEach(function (d) { d.addEventListener('change', function () { limits(); write(); }); d.addEventListener('focus', limits); });
+    ['adults', 'children', 'rooms'].forEach(function (k) { form.elements[k].addEventListener('input', write); });
+    children.addEventListener('input', ages);
+    refresh(true);
+    ages();
+    phoneNeeded();
+    limits();
+    if (location.search) write();  // a value the page does not know, or free text, leaves the address
+
+    /* the message, in the page's language: who, how to reply, then the trip, the note and the page it came from */
+    function day(value) {
+      var m = iso.exec(value) && value.split('-');
+      if (!m) return '';
+      try {
+        return new Intl.DateTimeFormat(document.documentElement.lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+          .format(new Date(Date.UTC(+m[0], +m[1] - 1, +m[2])));
+      } catch (err) { return value; }
     }
-    function message() {
-      var lines = [
-        [say('name', 'Name'), label('name')], [say('email', 'E-mail'), label('email')], [say('phone', 'Phone'), label('phone')],
-        [say('destination', 'Destination'), label('destination')], [say('stay', 'Where to stay'), label('stay')],
-        [say('type', 'Type of stay'), label('type')], [say('house', 'House'), label('house')],
-        [say('interest', 'Interested in'), label('interest')], [say('group', 'Group size'), label('group')],
-        [say('dates', 'Dates'), label('dates')]
-      ].filter(function (l) { return l[1]; }).map(function (l) { return l[0] + ': ' + l[1]; });
-      var note = label('message');
-      if (note) lines.push('', note);
-      lines.push('', say('page', 'Page') + ': ' + location.pathname + ' (' + document.documentElement.lang + ')');  // where the enquiry came from
-      return lines.join('\n');
+    function message(withNote) {
+      var lines = [];
+      function line(key, value) { if (value) lines.push(say(key) + ': ' + value); }
+      line('name', field('name'));
+      line('email', field('email'));
+      line('phone', field('phone'));
+      line('reply', chosen('reply').map(nameOf).join(''));
+      var trip = lines.length;  // what follows may be shortened for the mail app; the contact never is
+      line('destination', chosen('destination').map(nameOf).concat(advise.checked ? [nameOf(advise)] : []).join(' · '));
+      line('type', chosen('type').map(nameOf).join(' · '));
+      var where = [], picked = chosen('house');
+      stays.filter(function (s) {  // a ticked house counts even when its collection was not ticked with it (set by a script)
+        return s.checked || picked.some(function (h) { return h.getAttribute('data-stay') === s.value; });
+      }).forEach(function (s) {
+        var mine = picked.filter(function (h) { return h.getAttribute('data-stay') === s.value; });
+        if (mine.length) mine.forEach(function (h) { where.push(nameOf(h) + ' (' + nameOf(s) + ')'); });
+        else where.push(nameOf(s));
+      });
+      line('stay', where.join(' · '));
+      line('interest', chosen('interest').map(nameOf).join(' · '));
+      line('arrival', day(from.value));
+      line('departure', day(to.value));
+      line('dates', (flexible.checked ? [nameOf(flexible)] : []).concat(field('dates') ? [field('dates')] : []).join(' · '));
+      line('adults', field('adults'));
+      var kids = parseInt(field('children'), 10);
+      if (kids > 0) { line('children', String(kids)); line('ages', field('ages')); }
+      line('rooms', field('rooms'));
+      var note = field('message');
+      if (note && withNote !== false) lines.push('', note);
+      lines.push('', say('page') + ': ' + location.pathname + ' (' + form.getAttribute('data-lang') + ')');  // where the enquiry came from
+      lines.trip = trip;
+      return lines;
     }
-    function flag(name, bad, text) {  // the error stands by the field, in the page's language
-      var el = form.elements[name], note = $('#f-' + name + '-error');
-      if (!el || !note) return;
-      el.setAttribute('aria-invalid', bad ? 'true' : 'false');
-      note.textContent = bad ? text : '';
-      note.hidden = !bad;
+
+    /* the checks, in the order of the page: the error stands by its field, the status line names them all, the
+       focus goes to the first */
+    var checked = ['f-from', 'f-to', 'f-adults', 'f-children', 'f-rooms', 'f-name', 'f-email', 'f-phone'];
+    function flag(el, text) {
+      var note = $('#' + el.id + '-error');
+      el.setAttribute('aria-invalid', text ? 'true' : 'false');
+      if (note) { note.textContent = text || ''; note.hidden = !text; }
     }
-    function valid() {
-      var name = form.elements.name, email = form.elements.email;
-      var badName = !name.value.trim();
-      var badMail = !email.value.trim() || !email.checkValidity();
-      flag('name', badName, say('name_error', 'Please enter your name.'));
-      flag('email', badMail, say('email_error', 'Please enter a valid e-mail address.'));
-      if (!badName && !badMail) return true;
-      status.textContent = say('invalid', 'Please add your name and a valid e-mail address.');
-      (badName ? name : email).focus();
+    function valid(onWhatsApp) {
+      var problems = {};
+      [from, to].forEach(function (d) { if (d.validity && d.validity.badInput) problems[d.id] = say('date_error'); });
+      if (!problems['f-from'] && !problems['f-to'] && iso.test(from.value) && iso.test(to.value) && to.value < from.value) problems['f-to'] = say('order_error');
+      [from, to].forEach(function (d) {  // typed or linked, a date before today or past the three years
+        if (!problems[d.id] && iso.test(d.value) && (d.value < today() || d.value > today(3))) problems[d.id] = say('range_error');
+      });
+      ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (v && !/^\d{1,3}$/.test(v)) problems[form.elements[k].id] = say('number_error'); });
+      if (!field('name')) problems['f-name'] = say('name_error');
+      if (!field('email') || !form.elements.email.checkValidity()) problems['f-email'] = say('email_error');
+      // a reply on WhatsApp needs the number; sent on WhatsApp, the message brings it along
+      if (!onWhatsApp && form.elements.reply.value === 'whatsapp' && !field('phone')) problems['f-phone'] = say('phone_error');
+      checked.forEach(function (id) { flag($('#' + id), problems[id]); });
+      var bad = checked.filter(function (id) { return problems[id]; });
+      if (!bad.length) return true;
+      status.textContent = say('fix', { fields: list(bad.map(function (id) { return nameOf($('#' + id)); })) });
+      $('#' + bad[0]).focus();
       return false;
     }
-    ['name', 'email'].forEach(function (key) {
-      form.elements[key].addEventListener('input', function () { if (this.getAttribute('aria-invalid') === 'true') flag(key, false, ''); });
+    checked.forEach(function (id) {
+      var el = $('#' + id);
+      el.addEventListener('input', function () { if (el.getAttribute('aria-invalid') === 'true') flag(el, ''); });
     });
+    from.addEventListener('input', function () { if (to.getAttribute('aria-invalid') === 'true') flag(to, ''); });  // the order may be right now
+    boxes('reply').forEach(function (b) { b.addEventListener('change', function () { flag(form.elements.phone, ''); }); });
+
     var fallback = $('#mail-fallback'), copyBox = $('#f-copy'), copyButton = $('#copy-message');
+    var LIMIT = 1800;  // a longer mailto link is cut or refused by some e-mail apps (Outlook for Windows)
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      if (!valid()) return;
+      if (!valid(false)) return;
       var email = form.getAttribute('data-email');
-      var text = message();
-      location.href = 'mailto:' + email + '?subject=' + encodeURIComponent(say('subject', 'Trip enquiry: ') + label('name')) +
-        '&body=' + encodeURIComponent(text);
-      status.textContent = say('mail', 'Your e-mail app should open with the message ready. Send it from there. If nothing opens, write to {email}.');
-      if (fallback && copyBox) { copyBox.value = text; fallback.hidden = false; }  // for a desktop without a mail app: copy and paste
+      var full = message();
+      function link(lines) {  // RFC 6068: the lines of a mailto body end in CRLF
+        return 'mailto:' + email + '?subject=' + encodeURIComponent(say('subject') + field('name')) + '&body=' + encodeURIComponent(lines.join('\r\n'));
+      }
+      var href = link(full), cut = false;
+      if (href.length > LIMIT) {  // too long: the note waits in the copy box, then the longest line of the trip is cut first
+        cut = true;
+        var lines = message(false);
+        href = link(lines);
+        while (href.length > LIMIT) {
+          var at = -1;
+          for (var i = lines.trip; i < lines.length - 2; i++) if (at < 0 || lines[i].length > lines[at].length) at = i;
+          if (at < 0 || lines[at].length <= 60) break;
+          lines[at] = lines[at].slice(0, Math.floor(lines[at].length * 0.75)).replace(/\s+\S*$/, '') + ' …';
+          href = link(lines);
+        }
+        while (href.length > LIMIT && lines.length > lines.trip + 3) { lines.splice(lines.length - 3, 1); href = link(lines); }
+      }
+      location.href = href;
+      status.textContent = say('mail') + (cut ? ' ' + say('long') : '');
+      if (fallback && copyBox) { copyBox.value = full.join('\n'); fallback.hidden = false; }  // for a desktop without a mail app: copy and paste
     });
     if (copyButton && copyBox) copyButton.addEventListener('click', function () {
       copyBox.select();
-      var done = function () { copyButton.textContent = say('copied', 'Message copied'); status.textContent = say('copied', 'Message copied'); };
+      var done = function () { copyButton.textContent = say('copied'); status.textContent = say('copied'); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyBox.value).then(done, function () { document.execCommand('copy'); done(); });
       else { document.execCommand('copy'); done(); }
     });
     var wa = $('#send-whatsapp');
     if (wa) wa.addEventListener('click', function () {
-      if (!valid()) return;
-      window.open('https://wa.me/' + form.getAttribute('data-whatsapp') + '?text=' + encodeURIComponent(message()), '_blank', 'noopener');
-      status.textContent = say('wa', 'WhatsApp should open with the message ready. Send it from there.');
+      if (!valid(true)) return;
+      window.open('https://wa.me/' + form.getAttribute('data-whatsapp') + '?text=' + encodeURIComponent(message().join('\n')), '_blank', 'noopener');
+      status.textContent = say('wa');
     });
   }
 

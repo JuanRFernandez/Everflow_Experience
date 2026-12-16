@@ -62,10 +62,11 @@ the sources, `_site/` is the build.
 5. Preview: `python -m http.server --directory _site`, then open http://localhost:8000.
    (Links start with `/`, so opening the files directly does not work.)
 6. For a change a visitor can see: `python tests/run.py` (Chrome; with `BROWSER_CHANNEL` set to
-   nothing it uses the bundled Chromium, as in CI). `tests/test_enquiry.py` covers the enquiry form,
-   `test_guides.py` the guides in three languages, `test_stay.py` "Where to stay", `test_review.py`
-   menu, galleries, map and the form's messages, `test_lenas.py` Las Leñas; every suite ends with a
-   sideways-scroll check at 320 to 1440 px.
+   nothing it uses the bundled Chromium, as in CI). `tests/test_enquiry.py` covers the enquiry form
+   (its choices, the link in and out, every enquiry link of the site, the checks, the message in four
+   languages, time zones, no script), `test_guides.py` the guides in three languages, `test_stay.py`
+   "Where to stay", `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
+   Las Leñas; every suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -91,10 +92,28 @@ to add to the card's sentence, not to repeat it. Every value stands in the partn
 (`library.py verify`); a value that cannot be checked stays out. "Where to stay" lists every stay
 in the order of the file, with filters by type and destination that keep their state in the
 address (`/stay/?type=chalet&place=megeve`); every stay has a button that opens the enquiry with
-the stay filled in (`/enquire/?destination=…&stay=…&house=…&type=…`). On the enquiry page the four
-fields are linked: a destination narrows the stays and the types, a stay sets its destination (and,
-for a hotel, shows its type), a type chosen by the visitor narrows stays and houses, a collection
-lists its houses; without the script every option shows.
+the stay filled in (`/enquire/?destination=…&stay=…&house=…&type=…`).
+
+The enquiry form is built from the same content, as choices a person or an AI agent can read: each
+option is a checkbox whose `name` is the key and whose `value` is the slug in `content/` (for a
+house, its name). The destinations come with "Not sure yet: advise me". A type that the chosen
+destinations lack stays open, marked "on request", under a line on what we work with there. "Where
+to stay" lists the stays of the chosen destinations and types (or all of them, after "Show all"), and
+a chosen collection offers its houses. A destination without a listed stay gets "we'll propose stays
+that fit". Only name and e-mail are required; a reply on WhatsApp makes the phone required when the
+form goes by e-mail. A link fills the form in, with several values per key, comma-separated or repeated:
+
+    /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&date_from=2027-02-06
+
+The keys: `destination`, `type`, `stay` and `interest` (slugs); `house` (a house's name, repeated for
+more than one); `advise=1`; `date_from` and `date_to` (YYYY-MM-DD); `flexible=1`; `dates` (free text);
+`adults`, `children` and `rooms` (numbers); `reply=whatsapp`. The contact and the children's ages go
+after `#` (`#name=…&email=…&phone=…&message=…&ages=…`): that part never reaches a server, and the form
+takes it out of the address once it has read it. Values are URL-encoded (a `+` is a space: write a
+phone's `+` as `%2B`). A value the form does not know is ignored. While the form
+is filled in, the address keeps the trip choices (never the contact, free text or ages), so a reload,
+the Back button and the language menu keep them. Without the script every option shows, and a note
+gives the e-mail address and WhatsApp instead of the send buttons.
 
 A guest's words go into `content/pages.json` under `testimonials` (the quote verbatim, first name,
 country, trip and season), only with the guest's written consent, which stays in Drive; the home

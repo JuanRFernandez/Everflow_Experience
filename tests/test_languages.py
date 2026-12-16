@@ -129,7 +129,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/de/guides/')
     check(pg.locator('.card').count() == 4 and pg.locator('.page-head .eyebrow').evaluate('e => e.textContent').strip() == 'Ratgeber', '/de/guides/: four guides, "Ratgeber"')
     pg.goto(BASE + '/de/enquire/?destination=megeve&stay=chalets-megeve&house=Chalet%20141&type=chalet')
-    check(pg.inner_text('label[for="f-destination"]').strip() == 'Reiseziel', 'the German form labels')
+    check(pg.inner_text('#g-destination > legend').strip() == 'Reiseziel', 'the German form labels')
     pg.fill('#f-name', 'Test Gast')
     pg.fill('#f-email', 'gast@example.org')
     pg.evaluate('window.__opened = []; window.open = function (u) { window.__opened.push(u); return null; }')
@@ -137,9 +137,9 @@ with sync_playwright() as pw:
     url = pg.evaluate('window.__opened.filter(Boolean)[0] || ""')
     from urllib.parse import parse_qs, unquote, urlparse
     text = unquote(parse_qs(urlparse(url).query).get('text', [''])[0])
-    check('Haus: Chalet 141' in text and 'Reiseziel: Megève' in text and 'Seite: /de/enquire/ (de)' in text, f'the WhatsApp message is in German ({text[:120]!r})')
+    check('Unterkünfte: Chalet 141 (Chalets in Megève)' in text and 'Reiseziel: Megève' in text and 'Seite: /de/enquire/ (de)' in text, f'the WhatsApp message is in German ({text[:120]!r})')
     check('Art der Unterkunft: Chalet' in text, 'the German message names the type of stay "Art der Unterkunft"')
-    check(pg.locator('#enquiry a[href="/de/datenschutz.html#de"]').count() == 1, 'the German form leads to the German privacy policy')
+    check(pg.locator('#enquiry a[href="/de/datenschutz.html#anfrageformular"]').count() == 1, 'the German form leads to the form section of the German privacy policy')
     pg.goto(BASE + '/de/destinations/las-lenas/')
     check('Atenas-Gebäude' in pg.inner_text('#stay'), 'the building is "Atenas-Gebäude" on the German page')
 
@@ -250,9 +250,11 @@ with sync_playwright() as pw:
     p3.keyboard.press('Enter')
     for _ in range(40):  # through the phone menu and on into the form
         p3.keyboard.press('Tab')
-        if p3.evaluate('document.activeElement.id') == 'f-name':
+        if p3.evaluate('!!document.activeElement.closest("#enquiry")'):
             break
-    check(not p3.evaluate('document.querySelector(".site-header").classList.contains("is-open")'), 'phone: the menu closes when the keyboard leaves it')
+    check(p3.evaluate('!!document.activeElement.closest("#enquiry")') and not p3.evaluate('document.querySelector(".site-header").classList.contains("is-open")'),
+          'phone: the menu closes when the keyboard leaves it for the form')
+    p3.focus('#f-name')
     p3.keyboard.type('Ana')
     p3.keyboard.press('Escape')
     check(p3.evaluate('document.activeElement.id') == 'f-name' and p3.input_value('#f-name') == 'Ana', 'phone: Escape in a form field leaves the focus there')
