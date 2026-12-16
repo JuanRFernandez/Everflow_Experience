@@ -82,6 +82,10 @@ check(ask.index('never in the query') < ask.index('`name`: ') and ask.index('`re
 nxt = summary.split('## What happens next', 1)[1].split('##', 1)[0]
 check('A person on our team reads every enquiry' in nxt and 'within one working day' in nxt and 'within 24 hours' in nxt,
       'llms.txt: what happens next (a person reads it, one working day, a first proposal within 24 hours)')
+for lang, said in (('', 'A person on our team reads every enquiry'), ('es/', 'Una persona de nuestro equipo lee cada consulta'),
+                   ('pt/', 'Uma pessoa da nossa equipe lê cada consulta'), ('de/', 'Eine Person aus unserem Team liest jede Anfrage')):
+    lead = re.search(r'<p class="lead">(.*?)</p>', read(lang + 'enquire/index.html'), re.S)
+    check(lead and said in html.unescape(lead.group(1)), f'/{lang}enquire/ says it too, so llms.txt says no more than the site ("{said}")')
 example = re.search(r'A link fills the form in: `([^`]+)`', ask)
 check(example and example.group(1) == build.SITE['url'] + build.ENQUIRY_EXAMPLE, 'llms.txt shows the example link')
 check('Disallow: /api/' not in read('robots.txt'), 'robots.txt leaves /api/ open')
