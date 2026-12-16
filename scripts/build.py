@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the website from content/*.json into _site/. Standard library only.
 
-    python scripts/build.py                     write the site into _site/: the pages, sitemap.xml, robots.txt, CNAME, the assets
+    python scripts/build.py                     write the site into _site/: the pages, sitemap.xml, robots.txt, CNAME, the
+                                                summary and catalog for AI agents (llms.txt, api/catalog.json), the assets
     python scripts/build.py --check             fail if _site/ differs from what the content gives
     python scripts/build.py --missing <file>    list the texts that have no translation yet (JSON)
 
@@ -25,7 +26,7 @@ import shutil
 import struct
 import sys
 import unicodedata
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, '_site')  # the built site, git-ignored: what GitHub Pages serves
@@ -986,17 +987,65 @@ def organisation():
     }
 
 
+def plain(s):
+    """A text without its [label](url) links: the label stays."""
+    return LINK.sub(lambda m: m.group(1), s)
+
+
+# The link that fills the enquiry form in, as the form's script reads it (assets/js/everflow.js; README: Where to stay).
+# llms.txt and /api/catalog.json describe it to the assistants and agents that plan a trip with a traveller.
+ENQUIRY_EXAMPLE = '/enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&date_from=2027-02-06'
+ENQUIRY_QUERY = {
+    'destination': 'destinations[].slug; several comma-separated or repeated, like every key that takes slugs',
+    'type': 'types[].slug; a type that destinations[].types lacks can still be asked for, on request',
+    'stay': 'stays[].slug',
+    'house': 'stays[].houses[].name, URL-encoded (Chalet%20141); the house brings its stay',
+    'interest': 'interests[].slug',
+    'advise': '1: not sure where yet, advise me',
+    'date_from': 'arrival, YYYY-MM-DD',
+    'date_to': 'departure, YYYY-MM-DD',
+    'flexible': '1: the dates are flexible',
+    'dates': 'dates or season in words, such as "a week in late February"',
+    'adults': 'a number',
+    'children': 'a number',
+    'rooms': 'rooms or bedrooms, a number',
+    'reply': 'email (the default) or whatsapp; a reply on WhatsApp needs the phone',
+}
+ENQUIRY_HASH = {  # after #: this part of an address never reaches a server, and the form removes it once it has read it
+    'name': "the traveller's name (required)",
+    'email': "the traveller's e-mail address (required)",
+    'phone': 'with the country code; write its + as %2B',
+    'message': 'anything else, in words',
+    'ages': "the children's ages, such as 6, 9",
+}
+COUNTRY_CODE = {'switzerland': 'CH', 'austria': 'AT', 'france': 'FR', 'italy': 'IT', 'germany': 'DE', 'argentina': 'AR'}  # ISO 3166-1
+
+
 def llms_txt():
     """A plain summary of the site for AI assistants (the llms.txt convention): what EverFlow does, in which languages,
-    where, and the main pages. Built from the content like every page, so it never says more than the site."""
+    how to request a proposal, where, and the main pages. Built from the content like every page, so it never says
+    more than the site."""
     url = SITE['url']
     h = PAGES['home']
     sa = h['south_america']
+    ag = PAGES['agents']
     lines = [f'# {SITE["name"]}', '',
              f'> {SITE["description"]} {EXPERIENCE["ski-coaching"]["text"].split(". ", 1)[1]}', '',
              f'Every page is in English ({url}/), Spanish ({url}/es/), Portuguese ({url}/pt/) and German ({url}/de/), '
              f'the hotels, chalets and apartments included; the legal pages are in German and English. '
              f'{h["hero_note"]} Enquiries: {url}/enquire/ or {SITE["email"]}; WhatsApp {SITE["whatsapp"][0]["label"]}.', '',
+             f'## {ag["h2"]}', '', ag['prices'], '', ag['how'], '',
+             f'- The form: {url}/enquire/ (and {url}/es/enquire/, {url}/pt/enquire/, {url}/de/enquire/: the same keys work in each).',
+             f'- [The catalog]({url}/api/catalog.json) (JSON) lists every destination, stay, house, type of stay and activity with '
+             'the value the link takes, its page and its own enquiry link. No prices.',
+             f'- A link fills the form in: `{url}{ENQUIRY_EXAMPLE}`',
+             "- The keys of the link, with the catalog's values:"]
+    lines += [f'  - `{k}`: {v}' for k, v in ENQUIRY_QUERY.items()]
+    lines += ["- The traveller's details go after `#`, never in the query (`#name=…&email=…`): that part stays in the browser."]
+    lines += [f'  - `{k}`: {v}' for k, v in ENQUIRY_HASH.items()]
+    lines += ['- Every stay page carries schema.org data: a Hotel or LodgingBusiness, or the list of its houses for a collection '
+              'of chalets and apartments; the home page carries the TravelAgency.', '',
+              f'## {ag["next_h2"]}', '', ag['next'], '',
              f'## {sa["eyebrow"]}', '', f'{sa["lead"]}', '']
     lines += [f'- {x}' for x in sa['points']]
     guide = next(g for g in GUIDES if g['slug'] == sa['guide'])
@@ -1013,6 +1062,134 @@ def llms_txt():
     lines += ['', '## About', '', f'- [About {SITE["name"]} and the team]({url}/about/)',
               f'- IATA TIDS code {SITE["tids"]} (registered TIDS sales intermediary).', '']
     return '\n'.join(lines)
+
+
+def catalog():
+    """/api/catalog.json: the choices of the enquiry form, for an assistant or agent that plans a trip with a traveller.
+    The destinations, the stays (a collection with its houses), the types of stay and the activities, each with the
+    value the enquiry link takes, its page and its own enquiry link. In English, built from the content like the
+    pages: no prices, and no contact but the site's own."""
+    url = SITE['url']
+    ag = PAGES['agents']
+
+    def link(href):  # an enquiry link as the pages write it (&amp;), whole
+        return url + html.unescape(href)
+
+    def facts(x):  # the figures as content/partners.json writes them: 14, "12–16", "about 800"
+        out = {k: x[k] for k in ('guests', 'bedrooms', 'bathrooms', 'size_m2') if x.get(k)}
+        if x.get('ski_access'):
+            out['ski_access'] = x['ski_access']
+        if x.get('highlights'):
+            out['highlights'] = list(x['highlights'])
+        return out
+
+    stays_out = []
+    for p in PARTNERS:
+        page_url = f'{url}/stay/{p["slug"]}/'
+        s = {'slug': p['slug'], 'name': p['name'], 'destination': p['place'], 'types': stay_types(p), 'kind': p['kind'],
+             'location': p['location'], 'summary': plain(p['card']), **facts(p), 'url': page_url, 'enquire': link(enquiry(p)[0])}
+        if p.get('residences'):
+            s['houses'] = [{'name': r['name'], 'types': stay_types(p, r), 'where': house_where(p, r), **facts(r),
+                            'summary': plain(r['card']), 'url': f'{page_url}#{slugify(r["name"])}', 'enquire': link(enquiry(p, r)[0])}
+                           for r in p['residences']]
+        stays_out.append(s)
+    data = {
+        'name': SITE['name'], 'description': SITE['description'], 'url': url + '/',
+        'languages': {code: url + v['prefix'] + '/' for code, v in LANGS.items()},
+        'note': 'Every page exists in each language under the same path (/es/stay/rote-wand/), and the enquiry form takes '
+                'the same keys in each. The names and texts here are in English.',
+        'costs': ag['prices'],  # no key says price: scripts/check.py refuses one, as a price would stand in it
+        'enquiry': {
+            'form': url + '/enquire/', 'how': ag['how'], 'next': ag['next'], 'example': url + ENQUIRY_EXAMPLE,
+            'query': ENQUIRY_QUERY, 'after_hash': ENQUIRY_HASH, 'required': ['name', 'email'],
+            'email': SITE['email'], 'whatsapp': SITE['whatsapp'][0]['label'],
+        },
+        'types': [{'slug': k, 'name': TYPE_NAME[k]} for k in STAY_TYPES],
+        'countries': [{'slug': c['slug'], 'name': c['name'], 'code': COUNTRY_CODE[c['slug']]} for c in COUNTRIES],
+        'destinations': [{'slug': q['slug'], 'name': q['name'], 'country': q['country'], 'summary': plain(q['tagline']),
+                          'types': place_types(q['slug']), 'stays': [p['slug'] for p in partners_in(q['slug'])],
+                          'url': f'{url}/destinations/{q["slug"]}/', 'enquire': link(enquire_url(q['slug']))} for q in PLACES],
+        'stays': stays_out,
+        'interests': [{'slug': x['slug'], 'name': x['title'], 'summary': plain(x['text']), 'url': f'{url}/experiences/#{x["slug"]}',
+                       'enquire': link(enquire_url(interest=x['slug']))} for x in EXPERIENCES],
+    }
+    return json.dumps(data, ensure_ascii=False, indent=1) + '\n'
+
+
+# ---------------------------------------------------------------- schema.org data of a stay page
+
+SCHEMA_HOUSE = {'chalet': 'House', 'apartment': 'Apartment'}  # a house of a collection, or the apartments of a house
+
+
+def quantity(v, most=False, unit=None):
+    """A figure of content/partners.json as a schema.org QuantitativeValue: 7 -> value 7 (with most, the maximum: up to
+    14 guests), 12–16 -> from 12 to 16. "about 800" is no exact figure: None."""
+    m = re.fullmatch(r'(\d+)(?:–(\d+))?', str(v))
+    if not m:
+        return None
+    q = {'@type': 'QuantitativeValue'}
+    if m.group(2):
+        q.update(minValue=int(m.group(1)), maxValue=int(m.group(2)))
+    else:
+        q['maxValue' if most else 'value'] = int(m.group(1))
+    if unit:
+        q['unitCode'] = unit
+    return q
+
+
+def lodging_facts(x):
+    """The figures of a house or an apartment that the page states exactly: guests, bedrooms, bathrooms, size."""
+    out = {}
+    guests, beds, baths, size = (quantity(x.get(k)) if x.get(k) else None for k in ('guests', 'bedrooms', 'bathrooms', 'size_m2'))
+    if guests:
+        out['occupancy'] = quantity(x['guests'], most=True)
+    if beds:
+        out['numberOfBedrooms'] = beds.get('value', beds)
+    if baths and 'value' in baths:
+        out['numberOfBathroomsTotal'] = baths['value']
+    if size:
+        out['floorSize'] = quantity(x['size_m2'], unit='MTK')
+    return out
+
+
+def stay_data(p):
+    """The schema.org data of a stay page, in the page's language and without prices. A hotel is a Hotel; a house of
+    apartments a LodgingBusiness, with the figures of its apartments. A collection of chalets and apartments is no
+    business of that name (two of them come from a provider the site does not name), so its page is the list of its
+    houses (House, Apartment). A photo carries the credit line the page shows under it."""
+    place = PLACE[p['place']]
+    page_url = SITE['url'] + localized(f'/stay/{p["slug"]}/')
+    where = {'@type': 'Place', 'name': tro(place['name']), 'url': SITE['url'] + localized(f'/destinations/{place["slug"]}/'),
+             'address': {'@type': 'PostalAddress', 'addressCountry': COUNTRY_CODE[place['country']]}}
+    base = f'assets/img/stays/{p["slug"]}/'
+
+    def photo(x):
+        if not x.get('photos'):
+            return {}
+        ph = x['photos'][0]
+        return {'image': {'@type': 'ImageObject', 'url': f'{SITE["url"]}/{variants(base + ph["name"])[-1][2]}',
+                          'creditText': credit_text(ph.get('credit', p['credit']))}}
+
+    def features(x):
+        marks = ([x['ski_access']] if x.get('ski_access') else []) + list(x.get('highlights', []))
+        return {'amenityFeature': [{'@type': 'LocationFeatureSpecification', 'name': tr(s), 'value': True} for s in marks]} if marks else {}
+
+    if p.get('residences'):
+        items = []
+        for i, r in enumerate(p['residences'], 1):
+            house = {'@type': SCHEMA_HOUSE.get(stay_types(p, r)[0], 'Accommodation'), 'name': r['name'],
+                     'url': f'{page_url}#{slugify(r["name"])}', 'description': plain(tr(r['card'])), **photo(r),
+                     **lodging_facts(r), **features(r), 'containedInPlace': where}
+            items.append({'@type': 'ListItem', 'position': i, 'item': house})
+        return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': tro(p['name']), 'description': plain(tr(p['card'])),
+                'url': page_url, 'numberOfItems': len(items), 'itemListElement': items}
+    kinds = stay_types(p)
+    data = {'@context': 'https://schema.org', '@type': 'Hotel' if kinds[0] == 'hotel' else 'LodgingBusiness',
+            'name': tro(p['name']), 'description': plain(tr(p['card'])), 'url': page_url, **photo(p), **features(p),
+            'address': where['address'], 'containedInPlace': where}
+    if lodging_facts(p):  # the apartments of the house: their guests, bedrooms and size
+        data['containsPlace'] = {'@type': SCHEMA_HOUSE.get(kinds[0], 'Accommodation'), **lodging_facts(p)}
+    return data
 
 
 MAP_COUNTRIES = {'germany': (48.42, 9.4), 'austria': (47.02, 13.3), 'switzerland': (47.17, 7.55), 'france': (45.12, 6.3),
@@ -1375,7 +1552,7 @@ def partner_page(p):
         title = title.replace(' — EverFlow Experience', '')
     description = tr(p['card']) if named else f'{name}, {tr(p["location"])}: {tr(p["card"])}'
     return page(f'stay/{p["slug"]}/index.html', title, description, body, image=image,
-                image_alt=tr(p['photos'][0]['alt']) if p.get('photos') else None)
+                image_alt=tr(p['photos'][0]['alt']) if p.get('photos') else None, data=stay_data(p))
 
 
 def experiences_page():
@@ -1807,6 +1984,13 @@ def validate():
             problems.append(f'partner {slug}, house {name}: another collection has a house of the same name')
         elif slugify(name) in [slugify(n) for n in others]:
             problems.append(f'partner {slug}, house {name}: its id {slugify(name)} is taken by a house of another collection')
+    for c in COUNTRIES:
+        if c['slug'] not in COUNTRY_CODE:
+            problems.append(f'country {c["slug"]}: add its ISO code to COUNTRY_CODE in scripts/build.py (structured data, catalog)')
+    known = {'destination': PLACE, 'type': STAY_TYPES, 'stay': PARTNER, 'interest': EXPERIENCE}
+    for key, value in parse_qsl(ENQUIRY_EXAMPLE.split('?', 1)[1]):  # the link llms.txt and the catalog show as an example
+        if key not in ENQUIRY_QUERY or any(v not in known[key] for v in value.split(',') if key in known):
+            problems.append(f'ENQUIRY_EXAMPLE in scripts/build.py: {key}={value} is not a choice of the enquiry form')
     for x in PLACES + PARTNERS + EXPERIENCES:
         if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', x['slug']):
             problems.append(f'slug {x["slug"]!r}: only lowercase letters, digits and hyphens (it goes into links and the form)')
@@ -1880,18 +2064,19 @@ def render_all():
     out['robots.txt'] = ('User-agent: *\nAllow: /\n' + ''.join(f'Disallow: {x}\n' for x in ROBOTS_OFF)
                          + f'\nSitemap: {SITE["url"]}/sitemap.xml\n')
     out['llms.txt'] = llms_txt()
+    out['api/catalog.json'] = catalog()
     return out
 
 
 def generated_on_disk():
-    """Every page, sitemap and robots file now in _site/ (the assets, CNAME and .nojekyll are not pages)."""
+    """Every page, sitemap, robots file, summary and catalog now in _site/ (the assets, CNAME and .nojekyll are not)."""
     found = []
     for dp, dirs, files in os.walk(OUT):
         rel = os.path.relpath(dp, OUT).replace(os.sep, '/')
         if rel == '.':
             dirs[:] = [d for d in dirs if d != 'assets']
         for f in files:
-            if f.endswith(('.html', '.xml', '.txt')):
+            if f.endswith(('.html', '.xml', '.txt', '.json')):
                 found.append(f if rel == '.' else f'{rel}/{f}')
     return found
 
