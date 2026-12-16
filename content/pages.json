@@ -87,12 +87,16 @@
     "eyebrow": "Plan a trip",
     "h1": "Tell us the trip.",
     "lead": "Fill in what you know. A person on our team reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form opens your own e-mail app or WhatsApp with the message ready to send; nothing is stored on this website.",
+    "lead_direct": "Fill in what you know. A person on our team reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form sends your enquiry straight to us, or opens WhatsApp with the message ready; nothing is stored on this website.",
     "privacy": "We use your details only to answer your enquiry. See our [privacy policy](/datenschutz.html#enquiry-form)."
   },
   "agents": {
     "h2": "Request a proposal",
     "prices": "We publish no prices: every trip is planned for one group, and the proposal gives the costs once we know the dates, the group and the plan.",
     "how": "Open the enquiry form with the traveller's choices filled in, so the traveller only checks it and sends it. The form sends nothing by itself: it opens the traveller's own e-mail app or WhatsApp with the message ready. Writing to us by e-mail or on WhatsApp works just as well.",
+    "how_direct": "Once the traveller has agreed, send the enquiry straight to us as JSON (below): a person on our team reads it like any other. Or open the enquiry form with the traveller's choices filled in, so the traveller checks it and sends it. Writing to us by e-mail or on WhatsApp works just as well.",
+    "post_h2": "Send the enquiry directly",
+    "post": "An assistant or agent may send the enquiry itself, with the details the traveller gave and once the traveller has agreed to it. The keys are those of the link.",
     "next_h2": "What happens next",
     "next": "A person on our team reads every enquiry and answers within one working day, often straight away, with a first proposal within 24 hours: one plan that brings the stay, coaching, dining, transfers and experiences together."
   }

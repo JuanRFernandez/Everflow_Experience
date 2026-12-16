@@ -492,6 +492,28 @@ CSP = ("default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style
        "script-src 'self'; font-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; "
        "base-uri 'self'; form-action 'none'")
 
+
+def endpoint():
+    """The address the enquiry form sends to (content/site.json, enquiry.endpoint): the Worker in worker/. While it is
+    empty the form opens the guest's own e-mail app or WhatsApp, and nothing on the site mentions the Worker. Read when a
+    page is built, not before, so a test can build the site with it set (docs/ENQUIRY_ENDPOINT.md)."""
+    return (SITE.get('enquiry') or {}).get('endpoint', '')
+
+
+def confirmation():
+    """True when the Worker also sends the guest a short confirmation (CONFIRM = "on" in worker/wrangler.toml)."""
+    return bool(endpoint() and (SITE.get('enquiry') or {}).get('confirmation'))
+
+
+def csp(connect=''):
+    """The Content-Security-Policy; the enquiry pages may also connect to the form's Worker."""
+    return CSP.replace("connect-src 'self'", f"connect-src 'self' {connect}") if connect else CSP
+
+
+def origin(url):
+    """https://api.everflowexperience.com/enquiry -> https://api.everflowexperience.com"""
+    return '/'.join(url.split('/')[:3])
+
 NAV = [('/destinations/', 'Destinations'), ('/stay/', 'Where to stay'), ('/experiences/', 'Experiences'),
        ('/about/', 'About')]
 
@@ -572,8 +594,10 @@ def og_image_meta(image, alt):
     return out
 
 
-def page(path, title, description, body, index=True, image='assets/img/og/everflow.jpg', data=None, image_alt=None):
-    """One page. `path` is the English output path; in another language it is written under es/ or pt/."""
+def page(path, title, description, body, index=True, image='assets/img/og/everflow.jpg', data=None, image_alt=None,
+         connect=''):
+    """One page. `path` is the English output path; in another language it is written under es/ or pt/. `connect`: an
+    origin the page's script may send to besides its own (the enquiry form's Worker)."""
     en_url = url_of(path)
     if not image_alt:
         image_alt = tr(SITE['description'])  # the brand picture, or a picture without its own words
@@ -596,7 +620,7 @@ def page(path, title, description, body, index=True, image='assets/img/og/everfl
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{verification}
-<meta http-equiv="Content-Security-Policy" content="{CSP}">
+<meta http-equiv="Content-Security-Policy" content="{csp(connect)}">
 <title>{e(title)}</title>
 <meta name="description" content="{a(description)}">{robots}
 <link rel="canonical" href="{url}">{alternates}
@@ -1021,6 +1045,29 @@ ENQUIRY_HASH = {  # after #: this part of an address never reaches a server, and
     'message': 'anything else, in words',
     'ages': "the children's ages, such as 6, 9; read only together with children in the query",
 }
+# The JSON an assistant or agent sends straight to the form's Worker (worker/enquiry.mjs), once the Worker is switched
+# on (endpoint()): the keys of the link and of the part after #, and these.
+ENQUIRY_JSON = {
+    'source': '"agent"',
+    'agent': 'the name of the assistant or agent (optional)',
+    'lang': 'en, es, pt or de: the language we reply in; en if left out',
+}
+ENQUIRY_JSON_VALUES = ('A list of values, or one comma-separated string, for destination, type, stay, house and interest; '
+                       'true for advise and flexible; a number for adults, children and rooms; text for the rest.')
+ENQUIRY_ANSWER = ('The answer: {"ok": true, "id": "EFE-…", "next": "…"}. A value the catalog does not list, a missing name '
+                  'or e-mail, or a reply on WhatsApp without a phone number: 400, with "errors" by key. Too many enquiries in '
+                  'a minute: 429. When it could not be sent: 502, with the e-mail address to write to instead.')
+
+
+def enquiry_json_example():
+    """The example link as the JSON of a direct enquiry: the same trip, for a made-up traveller."""
+    out = {'source': 'agent', 'agent': 'Example Assistant', 'lang': 'en', 'name': 'Maria Silva', 'email': 'maria@example.org'}
+    for k, v in parse_qsl(ENQUIRY_EXAMPLE.split('?', 1)[1]):
+        out[k] = int(v) if k in ('adults', 'children', 'rooms') else v.split(',') if k in LIST_KEYS else v
+    return out
+
+
+LIST_KEYS = ('destination', 'type', 'stay', 'house', 'interest')  # the keys that take several values
 COUNTRY_CODE = {'switzerland': 'CH', 'austria': 'AT', 'france': 'FR', 'italy': 'IT', 'germany': 'DE', 'argentina': 'AR'}  # ISO 3166-1
 
 
@@ -1037,7 +1084,7 @@ def llms_txt():
              f'Every page is in English ({url}/), Spanish ({url}/es/), Portuguese ({url}/pt/) and German ({url}/de/), '
              f'the hotels, chalets and apartments included; the legal pages are in German and English. '
              f'{h["hero_note"]} Enquiries: {url}/enquire/ or {SITE["email"]}; WhatsApp {SITE["whatsapp"][0]["label"]}.', '',
-             f'## {ag["h2"]}', '', ag['prices'], '', ag['how'], '',
+             f'## {ag["h2"]}', '', ag['prices'], '', ag['how_direct'] if endpoint() else ag['how'], '',
              f'- The form: {url}/enquire/ (and {url}/es/enquire/, {url}/pt/enquire/, {url}/de/enquire/: the same keys work in each).',
              f'- [The catalog]({url}/api/catalog.json) (JSON) lists every destination, stay, house, type of stay and activity with '
              'the value the link takes, its page and its own enquiry link. No prices.',
@@ -1048,8 +1095,14 @@ def llms_txt():
     lines += ["- The traveller's details go after `#`, never in the query (`#name=…&email=…`): that part stays in the browser."]
     lines += [f'  - `{k}`: {v}' for k, v in ENQUIRY_HASH.items()]
     lines += ['- Every stay page carries schema.org data: a Hotel or LodgingBusiness, or the list of its houses for a collection '
-              'of chalets and apartments; the home page carries the TravelAgency.', '',
-              f'## {ag["next_h2"]}', '', ag['next'], '',
+              'of chalets and apartments; the home page carries the TravelAgency.', '']
+    if endpoint():
+        lines += [f'## {ag["post_h2"]}', '', ag['post'], '',
+                  f'- `POST {endpoint()}` with `Content-Type: application/json`; a `GET` there describes it.',
+                  f'- {ENQUIRY_JSON_VALUES}']
+        lines += [f'- `{k}`: {v}' for k, v in ENQUIRY_JSON.items()]
+        lines += [f'- {ENQUIRY_ANSWER}', f'- Example: `{json.dumps(enquiry_json_example(), ensure_ascii=False)}`', '']
+    lines += [f'## {ag["next_h2"]}', '', ag['next'], '',
              f'## {sa["eyebrow"]}', '', f'{sa["lead"]}', '']
     lines += [f'- {x}' for x in sa['points']]
     guide = next(g for g in GUIDES if g['slug'] == sa['guide'])
@@ -1104,9 +1157,9 @@ def catalog():
                 'the same keys in each. The names and texts here are in English.',
         'costs': ag['prices'],  # no key says price: scripts/check.py refuses one, as a price would stand in it
         'enquiry': {
-            'form': url + '/enquire/', 'how': ag['how'], 'next': ag['next'], 'example': url + ENQUIRY_EXAMPLE,
-            'encoding': ENQUIRY_ENCODING, 'query': ENQUIRY_QUERY, 'after_hash': ENQUIRY_HASH, 'required': ['name', 'email'],
-            'email': SITE['email'], 'whatsapp': SITE['whatsapp'][0]['label'],
+            'form': url + '/enquire/', 'how': ag['how_direct'] if endpoint() else ag['how'], 'next': ag['next'],
+            'example': url + ENQUIRY_EXAMPLE, 'encoding': ENQUIRY_ENCODING, 'query': ENQUIRY_QUERY, 'after_hash': ENQUIRY_HASH,
+            'required': ['name', 'email'], 'email': SITE['email'], 'whatsapp': SITE['whatsapp'][0]['label'],
         },
         'types': [{'slug': k, 'name': TYPE_NAME[k]} for k in STAY_TYPES],
         'countries': [{'slug': c['slug'], 'name': c['name'], 'code': COUNTRY_CODE[c['slug']]} for c in COUNTRIES],
@@ -1117,6 +1170,10 @@ def catalog():
         'interests': [{'slug': x['slug'], 'name': x['title'], 'summary': plain(x['text']), 'url': f'{url}/experiences/#{x["slug"]}',
                        'enquire': link(enquire_url(interest=x['slug']))} for x in EXPERIENCES],
     }
+    if endpoint():  # the Worker is on: an agent may send the enquiry itself
+        data['enquiry']['post'] = {'url': endpoint(), 'content_type': 'application/json', 'how': ag['post'],
+                                   'values': ENQUIRY_JSON_VALUES, 'keys': ENQUIRY_JSON, 'answer': ENQUIRY_ANSWER,
+                                   'example': enquiry_json_example()}
     return json.dumps(data, ensure_ascii=False, indent=1) + '\n'
 
 
@@ -1694,6 +1751,15 @@ def enquire_page():
     en = PAGES['enquire']
     wa = SITE['whatsapp']
     req = '<span class="req" aria-hidden="true">*</span>'
+    direct = endpoint()  # set: the form sends the enquiry to the Worker; empty: it opens the guest's e-mail app
+    # both versions of a text are looked up, so the translations are ready before the Worker is switched on
+    lead = [tr(en['lead']), tr(en['lead_direct'])][bool(direct)]
+    send = [ui('Send by e-mail'), ui('Send enquiry')][bool(direct)]
+    send_wa = [ui('Send on WhatsApp'), ui('Continue on WhatsApp')][bool(direct)]
+    not_sent = tr('Your enquiry could not be sent from this page. Send it by e-mail instead, or copy the message and paste '
+                  'it into an e-mail to {email}.').replace('{email}', f"[{SITE['email']}](mailto:{SITE['email']})")
+    trap = (f'<div class="trap" aria-hidden="true"><label for="f-trap">{ui("Leave this field empty")}</label>'
+            f'<input id="f-trap" name="trap" type="text" tabindex="-1" autocomplete="off"></div>')
 
     def group(name, picks, attrs=''):
         return (f'<fieldset class="choice-group"{attrs}><legend>{e(name)}</legend>'
@@ -1759,11 +1825,14 @@ def enquire_page():
         'long': ui('The message was too long for some e-mail apps, so it was shortened there. The full message is below, ready to copy.'),
         'wa': ui('WhatsApp should open with the message ready. Send it from there.'),
         'copied': ui('Message copied'),
+        'sending': ui('Sending…'),
+        'sent': ui('Thank you. Your enquiry has reached us under the reference {id}. We answer within one working day, often straight away.'),
+        'not_sent': ui('We could not send your enquiry from this page. You can send it by e-mail instead.'),
     }
-    body = f'''{page_head(tr(en["eyebrow"]), tr(en["h1"]), tr(en["lead"]))}
+    body = f'''{page_head(tr(en["eyebrow"]), tr(en["h1"]), lead)}
 <section class="section section--tight">
   <div class="wrap enquire">
-    <form class="form" id="enquiry" novalidate data-email="{SITE["email"]}" data-whatsapp="{wa[0]["number"]}" data-lang="{LANG}" data-i18n="{a(json.dumps(words, ensure_ascii=False, separators=(',', ':')))}">
+    <form class="form" id="enquiry" novalidate data-email="{SITE["email"]}" data-whatsapp="{wa[0]["number"]}" data-lang="{LANG}"{f' data-endpoint="{a(direct)}"' if direct else ''} data-i18n="{a(json.dumps(words, ensure_ascii=False, separators=(',', ':')))}">
       <p class="small form-legend">{ui("Only your name and e-mail are needed (marked *). Everything else helps us plan.")}</p>
       <fieldset class="choice" id="g-destination">
         <legend>{ui("Destination")}</legend>
@@ -1814,14 +1883,14 @@ def enquire_page():
         <fieldset class="choice-group"><legend>{ui("How should we reply?")}</legend><div class="picks">{reply_picks}</div></fieldset>
         <div class="field"><label for="f-phone">{ui("Phone")}</label><input id="f-phone" name="phone" type="tel" autocomplete="tel" aria-describedby="f-phone-hint f-phone-error"><p class="small field-hint" id="f-phone-hint">{ui("With the country code. Needed if we reply on WhatsApp.")}</p>{error("f-phone")}</div>
       </fieldset>
-      <p class="small">{t(tr(en["privacy"]))}</p>
+      <p class="small">{t(tr(en["privacy"]))}</p>{trap if direct else ""}
       <div class="actions">
-        <button class="button" type="submit">{ui("Send by e-mail")}</button>
-        <button class="button button--ghost" type="button" id="send-whatsapp">{ui("Send on WhatsApp")}</button>
+        <button class="button" type="submit">{send}</button>
+        <button class="button button--ghost" type="button" id="send-whatsapp">{send_wa}</button>
       </div>
       <p class="status" id="form-status" role="status" aria-live="polite"></p>
       <div class="fallback" id="mail-fallback" hidden>
-        <p class="small">{t(tr("If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.").replace("{email}", f"[{SITE['email']}](mailto:{SITE['email']})"))}</p>
+        <p class="small">{t(not_sent) if direct else t(tr("If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.").replace("{email}", f"[{SITE['email']}](mailto:{SITE['email']})"))}</p>{f'{chr(10)}        <p><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">{ui("Send by e-mail")}</a></p>' if direct else ""}
         <label class="visually-hidden" for="f-copy">{ui("Copy message")}</label><textarea id="f-copy" rows="8" readonly></textarea>
         <button class="button button--small button--ghost" type="button" id="copy-message">{ui("Copy message")}</button>
       </div>
@@ -1840,7 +1909,7 @@ def enquire_page():
     </aside>
   </div>
 </section>'''
-    return page('enquire/index.html', tr(en['title']), tr(en['description']), body)
+    return page('enquire/index.html', tr(en['title']), tr(en['description']), body, connect=origin(direct) if direct else '')
 
 
 def not_found():
@@ -1895,7 +1964,20 @@ def legal(name):
         'datenschutz_stand_en': e(SITE['datenschutz_stand']['en']),
         'datenschutz_stand_de': e(SITE['datenschutz_stand']['de']),
     }
-    used = set(re.findall(r'\{\{(\w+)\}\}', src))
+    # {{#direct}}…{{/direct}}: only while the form sends to the Worker; {{^direct}}…{{/direct}}: only while it does not.
+    # {{#confirm}} and {{^confirm}} the same for the confirmation the Worker sends the guest.
+    on = {'direct': bool(endpoint()), 'confirm': confirmation()}
+
+    def shown(m):
+        if m.group(2) not in on:
+            raise BuildError(f'content/legal/{name}.html: unknown block {m.group(0)[:40]}')
+        return m.group(3) if on[m.group(2)] == (m.group(1) == '#') else ''
+
+    while True:  # the outer block first, then what it kept: a block may hold another
+        src, n = re.subn(r'\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}', shown, src, flags=re.S)
+        if not n:
+            break
+    used = set(re.findall(r'\{\{(\W?\w+)\}\}', src))
     unknown = used - set(slots)
     if unknown:
         raise BuildError(f'content/legal/{name}.html: unknown slot(s) {sorted(unknown)}')
@@ -1925,6 +2007,11 @@ def sitemap(paths):
 
 def validate():
     problems = []
+    point = endpoint()  # the enquiry form's Worker: an https address; a local one only for the tests
+    if point and not re.match(r'^(?:https://[a-z0-9.-]+|http://(?:127\.0\.0\.1|localhost):\d+)/[\w/-]*$', point):
+        problems.append(f'content/site.json enquiry.endpoint: {point} is no https address such as https://api.everflowexperience.com/enquiry')
+    if (SITE.get('enquiry') or {}).get('confirmation') and not point:
+        problems.append('content/site.json enquiry.confirmation: the confirmation needs the endpoint')
     slugs = [p['slug'] for p in PLACES] + [p['slug'] for p in PARTNERS] + [x['slug'] for x in EXPERIENCES]
     for s in set(slugs):
         if slugs.count(s) > 1:

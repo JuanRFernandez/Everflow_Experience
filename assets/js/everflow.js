@@ -454,9 +454,7 @@
 
     var fallback = $('#mail-fallback'), copyBox = $('#f-copy'), copyButton = $('#copy-message');
     var LIMIT = 1800;  // a longer mailto link is cut or refused by some e-mail apps (Outlook for Windows)
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      if (!valid(false)) return;
+    function mailLink() {
       var email = form.getAttribute('data-email');
       var full = message();
       function link(lines) {  // RFC 6068: the lines of a mailto body end in CRLF
@@ -476,9 +474,64 @@
         }
         while (href.length > LIMIT && lines.length > lines.trip + 3) { lines.splice(lines.length - 3, 1); href = link(lines); }
       }
-      location.href = href;
-      status.textContent = say('mail') + (cut ? ' ' + say('long') : '');
-      if (fallback && copyBox) { copyBox.value = full.join('\n'); fallback.hidden = false; }  // for a desktop without a mail app: copy and paste
+      return { href: href, cut: cut, full: full };
+    }
+    function byMail() {
+      var m = mailLink();
+      location.href = m.href;
+      status.textContent = say('mail') + (m.cut ? ' ' + say('long') : '');
+      if (fallback && copyBox) { copyBox.value = m.full.join('\n'); fallback.hidden = false; }  // for a desktop without a mail app: copy and paste
+    }
+
+    /* with data-endpoint the enquiry goes straight to our Worker (worker/enquiry.mjs) as JSON, with the keys of the link;
+       if it cannot take it, the e-mail app is one click away, with the message ready */
+    var endpoint = form.getAttribute('data-endpoint'), opened = Date.now(), sending = false;
+    var submit = $('button[type="submit"]', form), instead = $('#mail-instead');
+    function payload() {
+      var data = { source: 'form', lang: form.getAttribute('data-lang'), page: location.pathname,
+        trap: form.elements.trap ? form.elements.trap.value : '', t: Math.round((Date.now() - opened) / 1000) };
+      ['name', 'email', 'phone', 'dates', 'message'].forEach(function (k) { data[k] = field(k); });
+      data.reply = form.elements.reply.value;
+      ['destination', 'type', 'stay', 'house', 'interest'].forEach(function (k) { data[k] = values(k); });
+      data.advise = advise.checked;
+      data.flexible = flexible.checked;
+      if (iso.test(from.value)) data.date_from = from.value;
+      if (iso.test(to.value)) data.date_to = to.value;
+      ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) data[k] = +v; });
+      if (data.children > 0) data.ages = field('ages');
+      return data;
+    }
+    function failed() {  // not sent: the e-mail app opens with a new click, the message is ready to copy too
+      sending = false;
+      submit.removeAttribute('aria-disabled');
+      var m = mailLink();
+      if (instead) instead.href = m.href;
+      if (copyBox) copyBox.value = m.full.join('\n');
+      if (fallback) fallback.hidden = false;
+      status.textContent = say('not_sent');
+      if (instead) instead.focus();
+    }
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (sending || form.classList.contains('is-sent')) return;
+      if (!valid(false)) return;
+      if (!endpoint || !window.fetch) { byMail(); return; }
+      sending = true;
+      submit.setAttribute('aria-disabled', 'true');
+      status.textContent = say('sending');
+      var stop = window.AbortController ? new AbortController() : null;
+      var wait = window.setTimeout(function () { if (stop) stop.abort(); }, 20000);
+      fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
+        credentials: 'omit', signal: stop ? stop.signal : undefined })
+        .then(function (r) { return r.json().then(function (d) { return r.ok && d && d.ok && d.id ? d : null; }, function () { return null; }); })
+        .then(function (d) {
+          window.clearTimeout(wait);
+          if (!d) { failed(); return; }
+          sending = false;
+          form.classList.add('is-sent');
+          if (fallback) fallback.hidden = true;
+          status.textContent = say('sent', { id: String(d.id) });
+        }, function () { window.clearTimeout(wait); failed(); });
     });
     if (copyButton && copyBox) copyButton.addEventListener('click', function () {
       copyBox.select();

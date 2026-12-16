@@ -8,6 +8,8 @@ and in CI on every pull request.
  3. Nothing is loaded from a third-party host on page view: no <link>, <script>, <img>, <iframe>,
     <video>, <audio>, <source>, <object> or <embed> with an external URL, and no CSS @import /
     url(http...). Fonts and Leaflet are self-hosted; map tiles load only after "Open the interactive map".
+    Every page carries the site's Content-Security-Policy; only the enquiry pages may also connect to the
+    form's Worker, once content/site.json sets it.
  4. HTML tags are balanced; every page has one <main> and one <h1>, and its canonical address is its
     own; generated pages carry no inline style, script or event handler (the Content-Security-Policy
     forbids them); every form field has a label; every <img> has alt, width and height.
@@ -17,7 +19,8 @@ and in CI on every pull request.
     names); every credit is in the Impressum.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
-    description attributes, in the schema.org data and in the script's texts), no reserva, no form of pagar/pagamento and
+    description attributes, in the schema.org data and in the script's texts; in every language in the texts
+    the form's Worker writes to guests), no reserva, no form of pagar/pagamento and
     no comisión/comissão on the Spanish and Portuguese pages, no buchen/Buchung (compounds and
     buchbar, umbuchen included), reservieren, bezahlen/Zahlung, Kaution, Stornierung or Provision on
     the German pages; no regional brand line; German quotes
@@ -108,7 +111,7 @@ DE_QUOTE = re.compile(r'„[^“"]{0,200}"')
 PRIVATE = re.compile(  # also our own notes on a partner's website or offer, which the library reads
     r'(^|/)(library\.local\.json|\.library/|assets/Hotels/|facts/)|(^|[/.])facts\.json$|permission[^/]*\.csv$'
     r'|_EFE_[^/]*-(?:Website-Facts|Offer-Text|Owner-Facts)_v\d+\.md$', re.I)
-TEXT = ('.html', '.css', '.js', '.md', '.json', '.yml', '.yaml', '.txt', '.py', '.svg', '.xml')
+TEXT = ('.html', '.css', '.js', '.mjs', '.md', '.json', '.yml', '.yaml', '.toml', '.txt', '.py', '.svg', '.xml')
 INTERNAL = re.compile(  # a Drive folder of the team, a drive-letter path, a Drive link
     r'\b\d\d_[A-Z][A-Z0-9_&-]{2,}|[A-Za-z]:[\\/](?![\\/ ])|(?i:my[ ]drive|meine[ ]ablage|(?:drive|docs|sheets)\.google\.com)')
 MAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}')
@@ -117,6 +120,7 @@ OWN_MAIL = {'info@everflowexperience.com'}  # an address meant to be public is a
 PLACEHOLDER_MAIL = re.compile(r'@example\.(?:org|com|net)$', re.I)  # the reserved domains the tests use for made-up guests
 IMG_MAX = 950 * 1024  # scripts/photos.py keeps 800 px under 180 KB, 1600 px under 480 KB, 2400 px under 900 KB
 LD = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
+CSP_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">')
 SALE = re.compile(r'price|offer', re.I)  # a schema.org property that would state a price or an offer for sale
 
 failures, warnings, referenced = [], [], set()
@@ -340,6 +344,12 @@ for page in PAGES:
     if build.MARK in text:
         for what in sorted(set(p.inline)):
             failures.append(f'{page}: {what} (the Content-Security-Policy blocks inline code and style)')
+        # the site's policy on every page; only the enquiry pages may also send to the form's Worker, once it is set
+        point = build.endpoint() if rel(page).endswith('enquire/index.html') else ''
+        policy = CSP_META.search(text)
+        if not policy or html.unescape(policy.group(1)) != build.csp(build.origin(point) if point else ''):
+            failures.append(f'{page}: its Content-Security-Policy is not the site\'s '
+                            f'(connect-src: the site{" and " + build.origin(point) if point else " only"})')
     for cid in p.controls:
         if not cid or cid not in p.labels:
             failures.append(f'{page}: form field {cid or "(no id)"} has no <label for>')
@@ -473,16 +483,22 @@ for css in CSS:
         if not os.path.isfile(target):
             failures.append(f'{css}: broken url() {raw}')
 
-for dp, _, fs in os.walk('assets/js'):
+for dp, _, fs in [*os.walk('assets/js'), *os.walk('worker')]:  # the site's script, and the form's Worker that writes to guests
     for f in fs:
         p = os.path.join(dp, f).replace(os.sep, '/')
+        if not p.endswith(('.js', '.mjs')):
+            continue
         for m in PRICE_JS.finditer(open(p, encoding='utf-8').read()):
             failures.append(f'{p}: shows a price ("{m.group(0).strip()}"); prices never go on the site')
         texts = ' '.join(re.findall(r"'([^'\n]*)'", open(p, encoding='utf-8').read()))
+        if p.startswith('worker/'):  # its texts sit in every kind of quote, and its patterns hold quotes: all of it is read
+            texts = open(p, encoding='utf-8').read()
         for m in BOOKING.finditer(texts):
             failures.append(f'{p}: a text of the script says "{m.group(0)}"; the site takes no bookings and no payments')
         for m in NOT_SAID.finditer(texts):
             failures.append(f'{p}: a text of the script says "{m.group(0)}"; the site does not mention commissions or racers')
+        for m in [*NOT_SAID_ES_PT.finditer(texts), *NOT_SAID_DE.finditer(texts)] if p.startswith('worker/') else []:
+            failures.append(f'{p}: a text of the Worker says "{m.group(0)}"; no bookings, payments or commissions in any language')
         referenced.update(f'{SITE_DIR}/{v}' for v in re.findall(r"'/(assets/vendor/[^']+)'", open(p, encoding='utf-8').read()))
 
 for folder in ('assets/img', 'assets/video', 'assets/css', 'assets/js', 'assets/stays'):
