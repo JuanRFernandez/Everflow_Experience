@@ -994,29 +994,32 @@ def plain(s):
 
 # The link that fills the enquiry form in, as the form's script reads it (assets/js/everflow.js; README: Where to stay).
 # llms.txt and /api/catalog.json describe it to the assistants and agents that plan a trip with a traveller.
-ENQUIRY_EXAMPLE = '/enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&date_from=2027-02-06'
+ENQUIRY_EXAMPLE = '/enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February'  # no date: it never goes stale
+ENQUIRY_ENCODING = ('Percent-encode every value, in the query and after #, as encodeURIComponent does: a raw + reads as a space '
+                    'and a raw & or # ends the value (space %20, + %2B, & %26, # %23, @ %40), so email=maria%2Bski%40example.org.')
 ENQUIRY_QUERY = {
-    'destination': 'destinations[].slug; several comma-separated or repeated, like every key that takes slugs',
+    'destination': 'destinations[].slug; several comma-separated or repeated, like every key that takes slugs. A destination '
+                   'with no stay listed yet (an empty destinations[].stays) is fine: we propose stays that fit',
     'type': 'types[].slug; a type that destinations[].types lacks can still be asked for, on request',
     'stay': 'stays[].slug',
     'house': 'stays[].houses[].name, URL-encoded (Chalet%20141); the house brings its stay',
     'interest': 'interests[].slug',
     'advise': '1: not sure where yet, advise me',
-    'date_from': 'arrival, YYYY-MM-DD',
-    'date_to': 'departure, YYYY-MM-DD',
+    'date_from': 'arrival, YYYY-MM-DD, from today up to three years ahead',
+    'date_to': 'departure, YYYY-MM-DD, not before the arrival',
     'flexible': '1: the dates are flexible',
     'dates': 'dates or season in words, such as "a week in late February"',
     'adults': 'a number',
-    'children': 'a number',
+    'children': 'a number; their ages go after # (ages)',
     'rooms': 'rooms or bedrooms, a number',
     'reply': 'email (the default) or whatsapp; a reply on WhatsApp needs the phone',
 }
 ENQUIRY_HASH = {  # after #: this part of an address never reaches a server, and the form removes it once it has read it
     'name': "the traveller's name (required)",
     'email': "the traveller's e-mail address (required)",
-    'phone': 'with the country code; write its + as %2B',
+    'phone': 'with the country code, such as +49 …',
     'message': 'anything else, in words',
-    'ages': "the children's ages, such as 6, 9",
+    'ages': "the children's ages, such as 6, 9; read only together with children in the query",
 }
 COUNTRY_CODE = {'switzerland': 'CH', 'austria': 'AT', 'france': 'FR', 'italy': 'IT', 'germany': 'DE', 'argentina': 'AR'}  # ISO 3166-1
 
@@ -1039,6 +1042,7 @@ def llms_txt():
              f'- [The catalog]({url}/api/catalog.json) (JSON) lists every destination, stay, house, type of stay and activity with '
              'the value the link takes, its page and its own enquiry link. No prices.',
              f'- A link fills the form in: `{url}{ENQUIRY_EXAMPLE}`',
+             f'- {ENQUIRY_ENCODING}',
              "- The keys of the link, with the catalog's values:"]
     lines += [f'  - `{k}`: {v}' for k, v in ENQUIRY_QUERY.items()]
     lines += ["- The traveller's details go after `#`, never in the query (`#name=…&email=…`): that part stays in the browser."]
@@ -1101,7 +1105,7 @@ def catalog():
         'costs': ag['prices'],  # no key says price: scripts/check.py refuses one, as a price would stand in it
         'enquiry': {
             'form': url + '/enquire/', 'how': ag['how'], 'next': ag['next'], 'example': url + ENQUIRY_EXAMPLE,
-            'query': ENQUIRY_QUERY, 'after_hash': ENQUIRY_HASH, 'required': ['name', 'email'],
+            'encoding': ENQUIRY_ENCODING, 'query': ENQUIRY_QUERY, 'after_hash': ENQUIRY_HASH, 'required': ['name', 'email'],
             'email': SITE['email'], 'whatsapp': SITE['whatsapp'][0]['label'],
         },
         'types': [{'slug': k, 'name': TYPE_NAME[k]} for k in STAY_TYPES],
@@ -1118,7 +1122,7 @@ def catalog():
 
 # ---------------------------------------------------------------- schema.org data of a stay page
 
-SCHEMA_HOUSE = {'chalet': 'House', 'apartment': 'Apartment'}  # a house of a collection, or the apartments of a house
+SCHEMA_HOUSE = {'chalet': 'House', 'apartment': 'Apartment'}  # the schema.org type of a house of a collection
 
 
 def quantity(v, most=False, unit=None):
@@ -1138,7 +1142,7 @@ def quantity(v, most=False, unit=None):
 
 
 def lodging_facts(x):
-    """The figures of a house or an apartment that the page states exactly: guests, bedrooms, bathrooms, size."""
+    """The figures of a house that its card states exactly: guests, bedrooms, bathrooms, size."""
     out = {}
     guests, beds, baths, size = (quantity(x.get(k)) if x.get(k) else None for k in ('guests', 'bedrooms', 'bathrooms', 'size_m2'))
     if guests:
@@ -1153,21 +1157,23 @@ def lodging_facts(x):
 
 
 def stay_data(p):
-    """The schema.org data of a stay page, in the page's language and without prices. A hotel is a Hotel; a house of
-    apartments a LodgingBusiness, with the figures of its apartments. A collection of chalets and apartments is no
-    business of that name (two of them come from a provider the site does not name), so its page is the list of its
-    houses (House, Apartment). A photo carries the credit line the page shows under it."""
+    """The schema.org data of a stay page, in the page's language and without prices, saying only what that page shows
+    (the figures and labels of a hotel's card stand on /stay/, not on its own page, so they stay out). A hotel is a
+    Hotel, a house of apartments a LodgingBusiness, each in its destination. A collection of chalets and apartments is
+    no business of that name (two of them come from a provider the site does not name), so its page is the list of its
+    houses (House, Apartment), each with the figures, labels and text of its card on the page; not placed in the
+    destination, since a house can stand outside it (Skyfall, in St. Christoph). A photo carries the credit line the
+    page shows under it."""
     place = PLACE[p['place']]
     page_url = SITE['url'] + localized(f'/stay/{p["slug"]}/')
-    where = {'@type': 'Place', 'name': tro(place['name']), 'url': SITE['url'] + localized(f'/destinations/{place["slug"]}/'),
-             'address': {'@type': 'PostalAddress', 'addressCountry': COUNTRY_CODE[place['country']]}}
     base = f'assets/img/stays/{p["slug"]}/'
 
     def photo(x):
         if not x.get('photos'):
             return {}
         ph = x['photos'][0]
-        return {'image': {'@type': 'ImageObject', 'url': f'{SITE["url"]}/{variants(base + ph["name"])[-1][2]}',
+        address = f'{SITE["url"]}/{variants(base + ph["name"])[-1][2]}'
+        return {'image': {'@type': 'ImageObject', 'contentUrl': address, 'url': address,
                           'creditText': credit_text(ph.get('credit', p['credit']))}}
 
     def features(x):
@@ -1178,18 +1184,16 @@ def stay_data(p):
         items = []
         for i, r in enumerate(p['residences'], 1):
             house = {'@type': SCHEMA_HOUSE.get(stay_types(p, r)[0], 'Accommodation'), 'name': r['name'],
-                     'url': f'{page_url}#{slugify(r["name"])}', 'description': plain(tr(r['card'])), **photo(r),
-                     **lodging_facts(r), **features(r), 'containedInPlace': where}
+                     'url': f'{page_url}#{slugify(r["name"])}', 'description': plain(tr(r.get('about') or r['card'])),
+                     **photo(r), **lodging_facts(r), **features(r)}
             items.append({'@type': 'ListItem', 'position': i, 'item': house})
-        return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': tro(p['name']), 'description': plain(tr(p['card'])),
+        return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': tro(p['name']), 'description': plain(tr(p['lead'])),
                 'url': page_url, 'numberOfItems': len(items), 'itemListElement': items}
-    kinds = stay_types(p)
-    data = {'@context': 'https://schema.org', '@type': 'Hotel' if kinds[0] == 'hotel' else 'LodgingBusiness',
-            'name': tro(p['name']), 'description': plain(tr(p['card'])), 'url': page_url, **photo(p), **features(p),
-            'address': where['address'], 'containedInPlace': where}
-    if lodging_facts(p):  # the apartments of the house: their guests, bedrooms and size
-        data['containsPlace'] = {'@type': SCHEMA_HOUSE.get(kinds[0], 'Accommodation'), **lodging_facts(p)}
-    return data
+    country = {'@type': 'PostalAddress', 'addressCountry': COUNTRY_CODE[place['country']]}
+    return {'@context': 'https://schema.org', '@type': 'Hotel' if stay_types(p)[0] == 'hotel' else 'LodgingBusiness',
+            'name': tro(p['name']), 'description': plain(tr(p['lead'])), 'url': page_url, **photo(p), 'address': country,
+            'containedInPlace': {'@type': 'Place', 'name': tro(place['name']),
+                                 'url': SITE['url'] + localized(f'/destinations/{place["slug"]}/'), 'address': country}}
 
 
 MAP_COUNTRIES = {'germany': (48.42, 9.4), 'austria': (47.02, 13.3), 'switzerland': (47.17, 7.55), 'france': (45.12, 6.3),

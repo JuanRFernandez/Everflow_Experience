@@ -74,6 +74,9 @@ ask = summary.split('## Request a proposal', 1)[1].split('## What happens next',
 check('We publish no prices' in ask and 'opens the traveller\'s own e-mail app or WhatsApp' in ask, 'llms.txt: no prices, and the traveller sends the message')
 check('[The catalog](https://everflowexperience.com/api/catalog.json)' in ask, 'llms.txt links the catalog')
 check(all(f'  - `{k}`: ' in ask for k in list(build.ENQUIRY_QUERY) + list(build.ENQUIRY_HASH)), 'llms.txt lists every key of the link, and those after #')
+check(f'- {build.ENQUIRY_ENCODING}' in ask and '%2B' in build.ENQUIRY_ENCODING and '%26' in build.ENQUIRY_ENCODING,
+      'llms.txt: every value percent-encoded (+ and & included)')
+check(not re.search(r'date_(?:from|to)=\d', build.ENQUIRY_EXAMPLE), 'the example link has no fixed date that could go stale')
 check(ask.index('never in the query') < ask.index('`name`: ') and ask.index('`reply`: ') < ask.index('never in the query'),
       'llms.txt: the contact keys are those after #')
 nxt = summary.split('## What happens next', 1)[1].split('##', 1)[0]
@@ -101,7 +104,8 @@ m141 = next(h for s, h in houses if h['name'] == 'Chalet 141')
 check(m141['guests'] == '12–16' and m141['url'].endswith('/stay/chalets-megeve/#chalet-141')
       and m141['enquire'] == build.SITE['url'] + '/enquire/?destination=megeve&stay=chalets-megeve&house=Chalet%20141&type=chalet',
       'catalog: a house with its guests as the page writes them, its anchor and its enquiry link')
-check(cat['enquiry']['required'] == ['name', 'email'] and cat['enquiry']['email'] == build.SITE['email'], 'catalog: name and e-mail required; the site\'s address')
+check(cat['enquiry']['required'] == ['name', 'email'] and cat['enquiry']['email'] == build.SITE['email']
+      and cat['enquiry']['encoding'] == build.ENQUIRY_ENCODING, 'catalog: name and e-mail required; the site\'s address; the encoding rule')
 for lang in ('', 'es/', 'pt/', 'de/'):
     form = read(lang + 'enquire/index.html')
     offered = {}
@@ -127,39 +131,49 @@ for lang in ('', 'es/', 'pt/', 'de/'):
         data = json.loads(blocks[0])
         ids = set(re.findall(r'\bid="([^"]+)"', page))
         captions = {' '.join(html.unescape(re.sub(r'<[^>]+>', '', c)).split()) for c in re.findall(r'<figcaption[^>]*>(.*?)</figcaption>', page, re.S)}
-        card = p['card'] if code == 'en' else build.I18N[code].get(p['card'])
+        shown = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', page.split('<main', 1)[1].split('</main>', 1)[0])).split())
         if [k for k in keys(data) if re.search('price|offer', k, re.I)]:
             wrong.append(f'{p["slug"]}: a price or offer')
-        if data.get('description') != card:
-            wrong.append(f'{p["slug"]}: the description is not the card in {code}')
+        if data.get('description') not in shown or data.get('description') != build.plain(p['lead'] if code == 'en' else build.I18N[code].get(p['lead'], '')):
+            wrong.append(f'{p["slug"]}: the description is not the page\'s lead in {code}')
         if not data.get('url', '').endswith(f'{lang and "/" + lang.rstrip("/")}/stay/{p["slug"]}/'):
             wrong.append(f'{p["slug"]}: url {data.get("url")}')
         items = [x['item'] for x in data.get('itemListElement', [])]
         for x in [data] + items:
-            credit = x.get('image', {}).get('creditText')
-            if credit and not any(c.endswith(credit) for c in captions):
-                wrong.append(f'{p["slug"]}: the credit "{credit}" is not under a photo of the page')
+            image = x.get('image', {})
+            if image and (not any(c.endswith(image['creditText']) for c in captions) or image['contentUrl'][len(build.SITE['url']):] not in page):
+                wrong.append(f'{p["slug"]}: the photo {image.get("contentUrl")} or its credit "{image.get("creditText")}" is not on the page')
         if p.get('residences'):
             if data['@type'] != 'ItemList' or data['numberOfItems'] != len(p['residences']) or len(items) != len(p['residences']):
                 wrong.append(f'{p["slug"]}: not the list of its {len(p["residences"])} houses')
             for x in items:
                 anchor = x['url'].split('#', 1)[1]
-                if anchor not in ids or x['@type'] not in ('House', 'Apartment'):
-                    wrong.append(f'{p["slug"]}: house {x["name"]} ({x["@type"]}, #{anchor})')
+                art = re.search(rf'<article class="card card--static" id="{re.escape(anchor)}">(.*?)</article>', page, re.S)
+                said = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', art.group(1))).split()) if art else ''
+                figures = [str(x['numberOfBedrooms']) if isinstance(x.get('numberOfBedrooms'), int) else '']
+                figures += [str(v) for k, v in x.get('occupancy', {}).items() if k != '@type']
+                if (anchor not in ids or x['@type'] not in ('House', 'Apartment') or x['description'] not in said or 'containedInPlace' in x
+                        or not all(f['name'] in said for f in x.get('amenityFeature', [])) or not all(f in said for f in figures)):
+                    wrong.append(f'{p["slug"]}: house {x["name"]} ({x["@type"]}, #{anchor}) says what its card does not')
         else:
             want = 'Hotel' if build.stay_types(p)[0] == 'hotel' else 'LodgingBusiness'
             if data['@type'] != want or data['containedInPlace']['url'] != f'{build.SITE["url"]}/{lang}destinations/{p["place"]}/':
                 wrong.append(f'{p["slug"]}: {data["@type"]}, not {want} in its destination')
-    check(not wrong, f'/{lang}stay/: every stay page carries its schema.org data in {code}, with the credits of the page ({wrong[:3]})')
+            if 'amenityFeature' in data or 'containsPlace' in data:
+                wrong.append(f'{p["slug"]}: labels or figures its own page does not show')
+    check(not wrong, f'/{lang}stay/: every stay page carries its schema.org data in {code}, saying only what the page shows, '
+          f'with its photos and their credits ({wrong[:3]})')
 lenas = json.loads(LD.findall(read('stay/apartments-las-lenas/index.html'))[0])
-check(lenas['@type'] == 'LodgingBusiness' and lenas['containsPlace'] == {
-    '@type': 'Apartment', 'occupancy': {'@type': 'QuantitativeValue', 'maxValue': 4}, 'numberOfBedrooms': 1, 'numberOfBathroomsTotal': 1,
-    'floorSize': {'@type': 'QuantitativeValue', 'value': 50, 'unitCode': 'MTK'}} and lenas['address']['addressCountry'] == 'AR',
-      'Atenas Building: apartments for four guests, one bedroom, one bathroom, 50 m², in Argentina')
+check(lenas['@type'] == 'LodgingBusiness' and lenas['address']['addressCountry'] == 'AR' and lenas['containedInPlace']['name'] == 'Las Leñas',
+      'Atenas Building: a LodgingBusiness in Las Leñas, Argentina')
 pepper = json.loads(LD.findall(read('stay/pepper-collection/index.html'))[0])
 barn = next(x['item'] for x in pepper['itemListElement'] if x['item']['name'] == 'The Barn')
-check(barn['occupancy'] == {'@type': 'QuantitativeValue', 'maxValue': 14} and 'floorSize' not in barn,
-      'The Barn: up to 14 guests; "about 1000" m² is no exact size, so none is given')
+check(barn['occupancy'] == {'@type': 'QuantitativeValue', 'maxValue': 14} and 'floorSize' not in barn and barn['numberOfBedrooms'] == 7,
+      'The Barn: up to 14 guests, 7 bedrooms; "about 1000" m² is no exact size, so none is given')
+cl = json.loads(LD.findall(read('stay/chalets-megeve/index.html'))[0])
+c141 = next(x['item'] for x in cl['itemListElement'] if x['item']['name'] == 'Chalet 141')
+check(c141['occupancy'] == {'@type': 'QuantitativeValue', 'minValue': 12, 'maxValue': 16}
+      and c141['floorSize'] == {'@type': 'QuantitativeValue', 'value': 585, 'unitCode': 'MTK'}, 'Chalet 141: 12 to 16 guests, 585 m²')
 home = json.loads(LD.findall(read('index.html'))[0])
 check(home['@type'] == 'TravelAgency', 'the home page still carries the TravelAgency')
 
@@ -181,11 +195,20 @@ with sync_playwright() as pw:
     check(r.ok and r.headers.get('content-type', '').startswith('application/json'), f'the catalog llms.txt links is served as JSON ({r.headers.get("content-type")})')
     live = r.json()
 
-    # the example of llms.txt
-    pg.goto(BASE + build.ENQUIRY_EXAMPLE)
+    # the example of llms.txt, sent
+    pg.goto(BASE + build.ENQUIRY_EXAMPLE + '#name=Ana&email=ana%40example.org')
     check(sorted(ticked('destination')) == ['megeve', 'zermatt'] and ticked('type') == ['chalet'] and ticked('interest') == ['ski-coaching']
-          and pg.input_value('#f-adults') == '2' and pg.input_value('#f-from') == '2027-02-06', 'the example link of llms.txt arrives with all its choices')
+          and pg.input_value('#f-adults') == '2' and pg.input_value('#f-dates') == 'late February', 'the example link of llms.txt arrives with all its choices')
     check("Zermatt: we'll propose stays that fit." in pg.inner_text('[data-stay-note]'), 'and Zermatt, without a stay listed, gets "we\'ll propose stays that fit"')
+    sent = len(mailtos)
+    pg.click(SUBMIT)
+    check(len(mailtos) > sent and 'late February' in unquote(mailtos[-1]), 'with a name and an e-mail it can be sent as it is')
+
+    # the encoding rule: an encoded + and & arrive whole, in the query and after #
+    pg.goto(BASE + '/enquire/?adults=2&dates=Christmas%20%26%20New%20Year'
+            + '#name=Maria&email=maria%2Bski%40example.org&message=Ski%20%26%20spa%2C%202%20adults%20%2B%202%20kids')
+    check(pg.input_value('#f-email') == 'maria+ski@example.org' and pg.input_value('#f-message') == 'Ski & spa, 2 adults + 2 kids'
+          and pg.input_value('#f-dates') == 'Christmas & New Year', 'values encoded as llms.txt says arrive whole (+, &)')
 
     # a link built from the catalog's values, on the Portuguese form, with the contact after #
     dest = [d for d in live['destinations'] if d['slug'] == 'lech'] + [d for d in live['destinations'] if not d['stays']][:1]

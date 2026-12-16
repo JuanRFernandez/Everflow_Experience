@@ -105,7 +105,7 @@ a chosen collection offers its houses. A destination without a listed stay gets 
 that fit". Only name and e-mail are required; a reply on WhatsApp makes the phone required when the
 form goes by e-mail. A link fills the form in, with several values per key, comma-separated or repeated:
 
-    /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&date_from=2027-02-06
+    /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February
 
 The keys: `destination`, `type`, `stay` and `interest` (slugs); `house` (a house's name, repeated for
 more than one); `advise=1`; `date_from` and `date_to` (YYYY-MM-DD); `flexible=1`; `dates` (free text);
@@ -150,11 +150,13 @@ that fills it in with its keys, the contact after `#`) and what happens next; it
 `content/pages.json` under `agents`. `_site/api/catalog.json` lists every choice of the enquiry form
 (the destinations, the stays with the houses of a collection, the types, the activities), each with
 the value the link takes, its page and its own enquiry link, and the keys of the link
-(`ENQUIRY_QUERY`, `ENQUIRY_HASH` and the example in `scripts/build.py`, which follow
-`assets/js/everflow.js`). Every stay page carries schema.org data in its language: a `Hotel`, a
-`LodgingBusiness` for a house of apartments (with their figures), or for a collection the list of
-its houses (`House`, `Apartment`), since a collection is no business of that name; a photo carries
-the credit line the page shows. The home page carries the `TravelAgency`. None of it gives a price:
+(`ENQUIRY_QUERY`, `ENQUIRY_HASH`, `ENQUIRY_ENCODING` and the example in `scripts/build.py`, which
+follow `assets/js/everflow.js`; the example has no fixed date, so it never goes stale). Every stay
+page carries schema.org data in its language, saying only what that page shows: a `Hotel` or a
+`LodgingBusiness` (a house of apartments) in its destination, or for a collection the list of its
+houses (`House`, `Apartment`) with the figures, labels and text of their cards, since a collection is
+no business of that name; a photo carries the credit line the page shows under it (`creditText`).
+The home page carries the `TravelAgency`. None of it gives a price:
 `scripts/check.py` fails on a price or offer in the schema.org data and in the catalog, and when the
 catalog's values are not exactly those of the form.
 
