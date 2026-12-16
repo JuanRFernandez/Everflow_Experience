@@ -485,7 +485,7 @@
 
     /* with data-endpoint the enquiry goes straight to our Worker (worker/enquiry.mjs) as JSON, with the keys of the link;
        if it cannot take it, the e-mail app is one click away, with the message ready */
-    var endpoint = form.getAttribute('data-endpoint'), opened = Date.now(), sending = false;
+    var endpoint = form.getAttribute('data-endpoint'), opened = Date.now(), sending = false, attempt = 0;
     var submit = $('button[type="submit"]', form), instead = $('#mail-instead');
     function payload() {
       var data = { source: 'form', lang: form.getAttribute('data-lang'), page: location.pathname,
@@ -519,19 +519,21 @@
       sending = true;
       submit.setAttribute('aria-disabled', 'true');
       status.textContent = say('sending');
+      var mine = ++attempt;  // an answer that comes after the wait has ended is ignored: the guest has the e-mail app by then
       var stop = window.AbortController ? new AbortController() : null;
-      var wait = window.setTimeout(function () { if (stop) stop.abort(); }, 20000);
+      var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 20000);
       fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
         credentials: 'omit', signal: stop ? stop.signal : undefined })
         .then(function (r) { return r.json().then(function (d) { return r.ok && d && d.ok && d.id ? d : null; }, function () { return null; }); })
         .then(function (d) {
+          if (mine !== attempt) return;
           window.clearTimeout(wait);
           if (!d) { failed(); return; }
           sending = false;
           form.classList.add('is-sent');
           if (fallback) fallback.hidden = true;
           status.textContent = say('sent', { id: String(d.id) });
-        }, function () { window.clearTimeout(wait); failed(); });
+        }, function () { if (mine !== attempt) return; window.clearTimeout(wait); failed(); });
     });
     if (copyButton && copyBox) copyButton.addEventListener('click', function () {
       copyBox.select();

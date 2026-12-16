@@ -1756,8 +1756,9 @@ def enquire_page():
     lead = [tr(en['lead']), tr(en['lead_direct'])][bool(direct)]
     send = [ui('Send by e-mail'), ui('Send enquiry')][bool(direct)]
     send_wa = [ui('Send on WhatsApp'), ui('Continue on WhatsApp')][bool(direct)]
-    not_sent = tr('Your enquiry could not be sent from this page. Send it by e-mail instead, or copy the message and paste '
-                  'it into an e-mail to {email}.').replace('{email}', f"[{SITE['email']}](mailto:{SITE['email']})")
+    copy_it = [tr('If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.'),
+               tr('Your enquiry could not be sent from this page. Send it by e-mail instead, or copy the message and paste '
+                  'it into an e-mail to {email}.')][bool(direct)].replace('{email}', f"[{SITE['email']}](mailto:{SITE['email']})")
     trap = (f'<div class="trap" aria-hidden="true"><label for="f-trap">{ui("Leave this field empty")}</label>'
             f'<input id="f-trap" name="trap" type="text" tabindex="-1" autocomplete="off"></div>')
 
@@ -1890,7 +1891,7 @@ def enquire_page():
       </div>
       <p class="status" id="form-status" role="status" aria-live="polite"></p>
       <div class="fallback" id="mail-fallback" hidden>
-        <p class="small">{t(not_sent) if direct else t(tr("If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.").replace("{email}", f"[{SITE['email']}](mailto:{SITE['email']})"))}</p>{f'{chr(10)}        <p><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">{ui("Send by e-mail")}</a></p>' if direct else ""}
+        <p class="small">{t(copy_it)}</p>{f'{chr(10)}        <p><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">{ui("Send by e-mail")}</a></p>' if direct else ""}
         <label class="visually-hidden" for="f-copy">{ui("Copy message")}</label><textarea id="f-copy" rows="8" readonly></textarea>
         <button class="button button--small button--ghost" type="button" id="copy-message">{ui("Copy message")}</button>
       </div>

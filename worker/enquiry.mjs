@@ -7,17 +7,20 @@
    The keys are the enquiry link's (llms.txt, "Send the enquiry directly"); a list takes an array or one
    comma-separated string.
 
-   The form's own checks (a field people leave empty, and the seconds the page was open) apply only to "source": "form",
-   whose page must be the site's own (Origin). An agent's enquiry is checked for its values only.
+   The form's own checks (a field people leave empty, the seconds the page was open, and an Origin that is the site's)
+   apply only to "source": "form". A browser cannot fake them; a script can, so the rate limits are the real guard.
+   An agent's enquiry is checked for its values only.
 
    Configuration, in worker/wrangler.toml; the mailbox is a secret, never in this public repository (docs/ENQUIRY_ENDPOINT.md):
      SITE         https://everflowexperience.com: the only origin whose pages may post, and where the catalog is
      FROM         the sender, an address of the site's domain
      TO           (secret) the mailbox the enquiries go to, a verified destination address of Cloudflare Email Routing
      CONFIRM      "on": the traveller who used the form gets a short confirmation in the page's language, with no
-                  word of what was entered (sending to any address needs Email Sending, beyond the Workers Free plan)
+                  word of what was entered (sending to any address needs Email Sending, beyond the Workers Free plan);
+                  at most one a minute to the same address and a few a minute in all (CONFIRM_EACH, CONFIRM_ALL),
+                  and none at all without those two bindings
      MIN_SECONDS  the form is refused when it was sent sooner than this after the page opened (default 3)
-     EMAIL        the send_email binding;   LIMIT   the rate-limit binding (optional)
+     EMAIL        the send_email binding;   LIMIT   the rate limit of enquiries (optional)
    No dependencies: the Workers runtime, and in the tests Node, run it as it is. */
 
 const LANGS = ['en', 'es', 'pt', 'de'];
@@ -84,8 +87,8 @@ async function enquire(request, env, cors) {
     return json({ ok: false, error: 'unsupported_media_type', expected: 'application/json' }, 415, cors);
   }
   if (Number(request.headers.get('Content-Length') || 0) > MAX_BODY) return json({ ok: false, error: 'too_large' }, 413, cors);
-  const raw = await request.text();
-  if (raw.length > MAX_BODY) return json({ ok: false, error: 'too_large' }, 413, cors);
+  const raw = await readBody(request);  // counted as it comes: a body sent in chunks has no Content-Length
+  if (raw === null) return json({ ok: false, error: 'too_large' }, 413, cors);
   let input;
   try { input = JSON.parse(raw); } catch { return json({ ok: false, error: 'invalid_json' }, 400, cors); }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ ok: false, error: 'invalid_json' }, 400, cors);
@@ -109,7 +112,7 @@ async function enquire(request, env, cors) {
     console.error('enquiry not sent:', (err && err.code) || 'error');  // the code only: nothing of the enquiry
     return json({ ok: false, error: 'not_sent', write_to: writeTo }, 502, cors);
   }
-  if (env.CONFIRM === 'on' && enquiry.source === 'form') {
+  if (env.CONFIRM === 'on' && enquiry.source === 'form' && await mayConfirm(env, enquiry.email)) {
     const [subj, ...lines] = CONFIRMATION[enquiry.lang];
     try {
       await env.EMAIL.send({ from: env.FROM, to: enquiry.email, replyTo: env.FROM, subject: subj.replace('{id}', id),
@@ -120,6 +123,32 @@ async function enquire(request, env, cors) {
   }
   const next = (catalog && catalog.enquiry && catalog.enquiry.next) || NEXT;
   return json({ ok: true, id, next }, 200, cors);
+}
+
+async function readBody(request) {  // the text of the body, or null once it passes MAX_BODY bytes
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const parts = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) { await reader.cancel(); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return new TextDecoder().decode(all);
+}
+
+async function mayConfirm(env, email) {  // one confirmation a minute to an address, a few a minute in all: no mail bomb
+  if (!env.CONFIRM_EACH || !env.CONFIRM_ALL) return false;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.toLowerCase()));
+  const key = Array.from(new Uint8Array(digest).slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (!(await env.CONFIRM_EACH.limit({ key })).success) return false;
+  return (await env.CONFIRM_ALL.limit({ key: 'all' })).success;
 }
 
 /* ---------- the enquiry: every key checked, the free text cleaned, the values the catalog's ---------- */
@@ -134,7 +163,9 @@ function normalize(input, catalog, now) {
   if (!q.name && !errors.name) errors.name = 'required';
   if (!q.email && !errors.email) errors.email = 'required';
   else if (q.email && !MAIL.test(q.email)) errors.email = 'a valid e-mail address';
-  if (q.phone && (q.phone.match(/\d/g) || []).length < 6) errors.phone = 'a phone number with the country code, such as +49 …';
+  if (q.phone && q.source === 'agent' && (q.phone.match(/\d/g) || []).length < 6) {  // a guest's own words pass, as the form takes them
+    errors.phone = 'a phone number with the country code, such as +49 …';
+  }
   q.reply = input.reply === undefined || input.reply === '' ? 'email' : input.reply;
   if (q.reply !== 'email' && q.reply !== 'whatsapp') errors.reply = '"email" or "whatsapp"';
   if (q.reply === 'whatsapp' && !q.phone && !errors.phone) errors.phone = 'required for a reply on WhatsApp';

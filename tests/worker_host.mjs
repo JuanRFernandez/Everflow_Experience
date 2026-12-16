@@ -5,13 +5,18 @@
      node tests/worker_host.mjs <site origin>     prints the port, then serves until stdin closes
 
    Besides /enquiry: GET /__sent gives the mails recorded so far; POST /__env changes the configuration (CONFIRM,
-   MIN_SECONDS, fail: the next sends throw, limit: requests allowed before 429). */
+   MIN_SECONDS, fail: the next sends throw, limit: requests allowed before 429, which also resets the counts of the
+   confirmation's limits: one a minute to an address, ten in all). */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
 
 const site = process.argv[2];
 const sent = [];
 const state = { fail: false, limit: 1000, count: 0 };
+const keyed = (max) => ({ max, counts: new Map(), async limit({ key }) {  // a rate limit per key, as Cloudflare's
+  this.counts.set(key, (this.counts.get(key) || 0) + 1);
+  return { success: this.counts.get(key) <= this.max };
+} });
 const env = {
   SITE: site,
   FROM: 'info@everflowexperience.com',
@@ -26,6 +31,8 @@ const env = {
     },
   },
   LIMIT: { async limit() { state.count += 1; return { success: state.count <= state.limit }; } },
+  CONFIRM_EACH: keyed(1),
+  CONFIRM_ALL: keyed(10),
 };
 const PASS = ['content-type', 'content-length', 'origin', 'cf-connecting-ip'];
 
@@ -41,7 +48,7 @@ const server = http.createServer(async (req, res) => {
   if (req.url === '/__env' && req.method === 'POST') {
     const patch = JSON.parse(raw.toString('utf8'));
     for (const k of ['fail', 'limit']) if (k in patch) state[k] = patch[k];
-    if ('limit' in patch) state.count = 0;
+    if ('limit' in patch) { state.count = 0; env.CONFIRM_EACH.counts.clear(); env.CONFIRM_ALL.counts.clear(); }
     for (const k of ['CONFIRM', 'MIN_SECONDS']) if (k in patch) env[k] = patch[k];
     res.writeHead(204);
     res.end();

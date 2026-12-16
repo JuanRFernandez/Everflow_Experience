@@ -124,6 +124,8 @@ CSP_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="([^"
 SALE = re.compile(r'price|offer', re.I)  # a schema.org property that would state a price or an offer for sale
 
 failures, warnings, referenced = [], [], set()
+if build.endpoint() and not build.endpoint().startswith('https://'):  # a local address is for the tests only
+    failures.append(f'content/site.json enquiry.endpoint: {build.endpoint()} is not an https address')
 
 
 def strings(x):
@@ -437,7 +439,8 @@ if catalog is not None:
         if SALE.search(k):
             failures.append(f'{CATALOG} has "{k}"; no prices or offers')
     for address in sorted({m.group(0) for m in MAIL.finditer(said)} - OWN_MAIL):
-        failures.append(f'{CATALOG} holds the e-mail address {address}; only the site\'s own address goes in')
+        if not PLACEHOLDER_MAIL.search(address):  # the made-up traveller of the JSON example: maria@example.org
+            failures.append(f'{CATALOG} holds the e-mail address {address}; only the site\'s own address goes in')
     for s in strings(catalog):  # every address it gives is a page of the site, and an anchor an id on that page
         if not s.startswith(build.SITE['url'] + '/'):
             continue
@@ -483,11 +486,10 @@ for css in CSS:
         if not os.path.isfile(target):
             failures.append(f'{css}: broken url() {raw}')
 
-for dp, _, fs in [*os.walk('assets/js'), *os.walk('worker')]:  # the site's script, and the form's Worker that writes to guests
+WORKER = [('worker', [], sorted(f for f in os.listdir('worker') if f.endswith('.mjs')))] if os.path.isdir('worker') else []
+for dp, _, fs in [*os.walk('assets/js'), *WORKER]:  # the site's script, and the form's Worker (its own file, not a bundle)
     for f in fs:
         p = os.path.join(dp, f).replace(os.sep, '/')
-        if not p.endswith(('.js', '.mjs')):
-            continue
         for m in PRICE_JS.finditer(open(p, encoding='utf-8').read()):
             failures.append(f'{p}: shows a price ("{m.group(0).strip()}"); prices never go on the site')
         texts = ' '.join(re.findall(r"'([^'\n]*)'", open(p, encoding='utf-8').read()))

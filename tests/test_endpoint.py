@@ -167,6 +167,9 @@ check(f'`POST {ENDPOINT}`' in direct and 'once the traveller has agreed' in dire
       'on: llms.txt gives the address, the keys, the answers and an example made of documented keys')
 post = json.loads(out['api/catalog.json'])['enquiry']['post']
 check(post['url'] == ENDPOINT and post['example'] == example and post['keys'] == build.ENQUIRY_JSON, 'on: the catalog gives the same')
+addresses = set(re.findall(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}', summary + out['api/catalog.json']))
+check(all(x == build.SITE['email'] or x.endswith('@example.org') for x in addresses),
+      f'on: llms.txt and the catalog hold no address but the site\'s and the made-up traveller\'s, as scripts/check.py requires ({sorted(addresses)})')
 
 # ---------------------------------------------------------------- the Worker's answers to an agent
 configure(CONFIRM='on')
@@ -237,6 +240,18 @@ check(len(sent()) == before, 'and no mail for a bot')
 check(call('POST', raw=b'{"name": "A"}', headers={'Content-Type': 'text/plain'})[0] == 415, 'not JSON: 415')
 check(call('POST', raw=b'{"name": ')[0] == 400 and call('POST', raw=b'[1, 2]')[0] == 400, 'broken JSON or no object: 400')
 check(call('POST', {**example, 'message': 'x' * 40000})[0] == 413, 'more than 32 KB: 413')
+chunked = [call('POST', raw=iter([json.dumps(example).encode('utf-8')]), headers={'Transfer-Encoding': 'chunked'})[0],
+           call('POST', raw=iter([b'{"message": "', b'x' * 20000, b'x' * 20000, b'"}']), headers={'Transfer-Encoding': 'chunked'})[0]]
+check(chunked == [200, 413], f'a body sent in chunks, with no Content-Length, is counted as it comes ({chunked})')
+check(json.loads(call('POST', {**example, 'phone': '12'})[2]).get('errors', {}).get('phone', '').startswith('a phone number'),
+      'an agent gives a real phone number')
+configure(limit=1000)  # the confirmation's counts start again
+before = len(sent())
+for email in ('ana@example.org', 'ana@example.org', 'bea@example.org'):
+    status, _, text = call('POST', {**form_like, 'email': email, 'phone': 'ask me by e-mail'}, {'Origin': BASE})
+to = [m['to'] for m in sent()[before:] if m['to'] != 'mailbox@example.org']
+check(status == 200 and to == ['ana@example.org', 'bea@example.org'],
+      f'a guest\'s own words as phone pass on the form; one confirmation a minute to an address ({to})')
 status, headers, _ = call('OPTIONS', headers={'Origin': BASE, 'Access-Control-Request-Method': 'POST'})
 check(status == 204 and headers.get('Access-Control-Allow-Origin') == BASE and 'POST' in headers.get('Access-Control-Allow-Methods', ''),
       'the site\'s own pages may send from a browser (CORS)')
@@ -269,7 +284,7 @@ with sync_playwright() as pw:
     time.sleep(1.6)  # the Worker of the tests refuses the form within its first second
     before, mails_before = len(mailtos), len(sent())
     pg.click(SUBMIT)
-    pg.wait_for_function('() => /EFE-/.test(document.querySelector("#form-status").textContent)', timeout=10000)
+    pg.locator('#form-status', has_text='EFE-').wait_for(timeout=10000)  # no string to eval: the page's policy forbids it
     new = sent()[mails_before:]
     rid = (ID.search(status_line()) or [''])[0]
     check(len(new) == 2 and rid in new[0]['subject'] and 'sent with the form on /enquire/ (English)' in new[0]['text']
@@ -291,12 +306,12 @@ with sync_playwright() as pw:
     two = [h['name'] for h in stay['houses'][:2]]
     query = (f'destination=lech&type=chalet&stay={stay["slug"]}&' + '&'.join('house=' + quote(n) for n in two)
              + f'&date_from={YEAR}-02-13&date_to={YEAR}-02-20&adults=4&children=2&rooms=3&reply=whatsapp')
-    pg.goto(f'{BASE}/pt/enquire/?{query}#name=Ana%20Silva&email=ana%40example.org&phone=%2B55%2011%205555%200100&ages=6%2C%209')
+    pg.goto(f'{BASE}/pt/enquire/?{query}#name=Ana%20Silva&email=ana.silva%40example.org&phone=%2B55%2011%205555%200100&ages=6%2C%209')
     check(pg.inner_text(SUBMIT) == 'Enviar consulta' and pg.inner_text('#send-whatsapp') == 'Continuar no WhatsApp', '/pt/enquire/: the buttons in Portuguese')
     time.sleep(1.6)
     mails_before = len(sent())
     pg.click(SUBMIT)
-    pg.wait_for_function('() => /EFE-/.test(document.querySelector("#form-status").textContent)', timeout=10000)
+    pg.locator('#form-status', has_text='EFE-').wait_for(timeout=10000)  # no string to eval: the page's policy forbids it
     new = sent()[mails_before:]
     body = new[0]['text'] if new else ''
     check(all(f'{n} ({stay["name"]})' in body for n in two) and '/pt/enquire/ (Portuguese)' in body and 'Reply by: WhatsApp' in body
@@ -322,6 +337,27 @@ with sync_playwright() as pw:
         check(len(mailtos) == before + 1 and pg.get_attribute(SUBMIT, 'aria-disabled') is None, f'{how}: one click opens it; the form can be sent again')
     pg.unroute(ENDPOINT)
     configure(MIN_SECONDS='1')
+
+    # a Worker that never answers, in a browser without AbortController: the page stops waiting after 20 seconds, and the
+    # answer that comes later changes nothing
+    slow = browser.new_context(viewport={'width': 1280, 'height': 900}).new_page()
+    slow.add_init_script('delete window.AbortController')
+    held = []
+    slow.route(ENDPOINT, lambda r: held.append(r) if r.request.method == 'POST' else r.fulfill(
+        status=204, headers={'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type'}))
+    slow.goto(BASE + '/enquire/?destination=lech#name=Ana&email=ana%40example.org')
+    time.sleep(1.6)
+    slow.click(SUBMIT)
+    slow.wait_for_selector('#mail-fallback:not([hidden])', timeout=30000)
+    waited = slow.inner_text('#form-status')
+    for r in held:
+        r.fulfill(status=200, headers={'Access-Control-Allow-Origin': BASE, 'Content-Type': 'application/json'},
+                  body=json.dumps({'ok': True, 'id': 'EFE-261216-LATE', 'next': ''}))
+    time.sleep(1)
+    check(held and waited.startswith('We could not send') and slow.inner_text('#form-status') == waited
+          and 'is-sent' not in (slow.get_attribute('#enquiry', 'class') or '') and slow.get_attribute(SUBMIT, 'aria-disabled') is None,
+          'no answer within 20 seconds: the e-mail app is offered, and a late answer is ignored')
+    slow.close()
     check(not errors, f'no script errors ({errors[:2]})')
     browser.close()
 

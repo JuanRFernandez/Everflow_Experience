@@ -72,6 +72,10 @@ plan. To switch it on:
 Do both on the same day. An enquiry an agent sends never gets a confirmation: the agent has the reference in its
 answer.
 
+The confirmation goes to the address typed into the form. A script can pretend to be the form, so the Worker limits
+it: at most one confirmation a minute to the same address, and 10 a minute in all (`CONFIRM_EACH`, `CONFIRM_ALL` in
+`wrangler.toml`). Without those two limits the Worker sends no confirmation at all.
+
 ## Switch it off
 
 Set `"endpoint"` back to `""` with a new `datenschutz_stand`. The form opens the e-mail app again.
@@ -82,9 +86,10 @@ Set `"endpoint"` back to `""` with a new `datenschutz_stand`. The form opens the
 - **No storage, no stored logs.** Observability is off in `wrangler.toml`. The Worker writes only an error code,
   never what was entered, and that code is readable live with `npx wrangler@4 tail`.
 - **At most 5 enquiries a minute from one IP address,** counted by Cloudflare in each of its locations.
-- **The form's checks.** An enquiry with `"source": "form"` must come from the site's own pages. It is refused when the
-  hidden field is filled in or when it was sent sooner than 3 seconds after the page opened. The page then offers the
-  e-mail app with the message ready, so a refused person still gets through.
+- **The form's checks.** An enquiry with `"source": "form"` must name the site as its origin, which a browser cannot fake
+  and a script can. It is refused when the hidden field is filled in or when it was sent sooner than 3 seconds after
+  the page opened. The page then offers the e-mail app with the message ready, so a refused person still gets through.
+  Against scripts, the rate limits are the real guard.
 - **An agent's checks.** An agent's enquiry skips those form checks. Every value must be one the catalog lists, and
   name and e-mail are required.
 
