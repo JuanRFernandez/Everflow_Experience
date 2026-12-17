@@ -42,7 +42,7 @@ the sources, `_site/` is the build.
 │   ├── library.py             # the hotel library (local tool, see CLAUDE.md)
 │   └── library.example.json   # the shape of library.local.json (the local paths of the hotel library)
 ├── tests/                     # browser tests (Playwright): python tests/run.py
-├── worker/                    # the enquiry form's Cloudflare Worker (enquiry.mjs, wrangler.toml); off until deployed
+├── worker/                    # the enquiry form's Cloudflare Worker, relay to our enquiry spreadsheet (enquiry.mjs, wrangler.toml); off until deployed
 ├── docs/HOTEL_MATERIAL.md     # which partners are shown, on which basis, with which credit
 ├── docs/ENQUIRY_ENDPOINT.md   # how to switch the Worker on (and off), and what it keeps
 ├── .github/workflows/site.yml # lint, build, check, test on every pull request; build and deploy on master
@@ -70,8 +70,8 @@ the sources, `_site/` is the build.
    "Where to stay", `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
    Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
    the stay pages) and the way it takes, from the catalog to a filled-in form, `test_endpoint.py`
-   the form sending straight to the Worker, which Node runs locally for it (`tests/worker_host.mjs`;
-   Node 20 or later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
+   the form sending straight to the Worker, which Node runs locally for it with a stand-in for the
+   enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -161,7 +161,8 @@ houses (`House`, `Apartment`) with the figures, labels and text of their cards, 
 no business of that name; a photo carries the credit line the page shows under it (`creditText`).
 The home page carries the `TravelAgency`. Once the form's Worker is switched on (`"endpoint"` in
 `content/site.json`, docs/ENQUIRY_ENDPOINT.md), llms.txt and the catalog also say how an agent sends the
-enquiry itself as JSON (`ENQUIRY_JSON` in `scripts/build.py`, the keys of the link and three more). None of it gives a price:
+enquiry itself as JSON, in the data contract v2 of our enquiry spreadsheet (`ENQUIRY_V2` in `scripts/build.py`;
+the form sends the same). None of it gives a price:
 `scripts/check.py` fails on a price or offer in the schema.org data and in the catalog, and when the
 catalog's values are not exactly those of the form.
 
@@ -201,8 +202,8 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   photos a partner gave us. `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
   e-mail or WhatsApp with the message ready; nothing is stored. Once the Worker in `worker/` is
-  switched on, the form sends the enquiry to our mailbox through it, and the Worker keeps nothing
-  either (docs/ENQUIRY_ENDPOINT.md). `scripts/check.py` fails on a price, or on booking,
+  switched on, the form sends the enquiry through it to our enquiry spreadsheet; the Worker keeps
+  nothing (docs/ENQUIRY_ENDPOINT.md). `scripts/check.py` fails on a price, or on booking,
   reservation or payment wording (in the text, in labels and alt texts, in the script's texts
   and in the Worker's).
 - **Legal pages stay current.** A change of address, tax status, tool or provider goes into

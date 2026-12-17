@@ -165,6 +165,7 @@
     var form = $('#enquiry');
     if (!form) return;
     var status = $('#form-status');
+    var endpoint = form.getAttribute('data-endpoint');  // set: the enquiry goes to our Worker; none: the e-mail app opens
     var words = {};  // the page's texts for the script, in its language
     try { words = JSON.parse(form.getAttribute('data-i18n') || '{}'); } catch (err) { words = {}; }
     function say(key, vars) {
@@ -180,6 +181,7 @@
     function field(name) { var el = form.elements[name]; return el && el.value ? el.value.trim() : ''; }
     function labelOf(input) { return form.querySelector('label[for="' + input.id + '"]'); }
     function nameOf(input) {  // the visible name of a choice or a field, without its "on request" mark and its "*"
+      if (input.tagName === 'FIELDSET') return $('legend', input).textContent.trim();  // a group: its legend
       var label = labelOf(input);
       if (!label) return input.value;
       var copy = label.cloneNode(true);
@@ -281,7 +283,7 @@
     [['date_from', from], ['date_to', to]].forEach(function (d) { var v = params.get(d[0]) || ''; if (iso.test(v)) d[1].value = v; });
     ['adults', 'children', 'rooms'].forEach(function (k) { var v = (params.get(k) || '').trim(); if (/^\d{1,3}$/.test(v)) form.elements[k].value = v; });
     var dates = params.get('dates');
-    if (dates) form.elements.dates.value = dates.slice(0, 200);
+    if (dates) form.elements.dates.value = dates.slice(0, form.elements.dates.maxLength > 0 ? form.elements.dates.maxLength : 200);
     var reply = params.get('reply');
     if (reply === 'whatsapp' || reply === 'email') form.elements.reply.value = reply;
     /* the contact and the children's ages come after #: that part never reaches a server; it fills the form and
@@ -289,7 +291,10 @@
     var contact = location.hash.slice(1);
     if (/(^|&)(name|email|phone|message|ages)=/.test(contact)) {
       var c = new URLSearchParams(contact);
-      ['name', 'email', 'phone', 'message', 'ages'].forEach(function (k) { var v = c.get(k); if (v) form.elements[k].value = v.slice(0, k === 'message' ? 4000 : 200); });
+      ['name', 'email', 'phone', 'message', 'ages'].forEach(function (k) {  // no longer than the field takes, if it says
+        var v = c.get(k), el = form.elements[k];
+        if (v) el.value = v.slice(0, el.maxLength > 0 ? el.maxLength : k === 'message' ? 4000 : 200);
+      });
       try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* the address keeps it */ }
     }
 
@@ -375,6 +380,18 @@
     limits();
     if (location.search) write();  // a value the page does not know, or free text, leaves the address
 
+    /* the stays chosen, as [stay, house or null]: a collection's chosen houses one by one; a ticked house counts even
+       when its collection was not ticked with it (set by a script) */
+    function chosenStays() {
+      var out = [], picked = chosen('house');
+      stays.forEach(function (s) {
+        var mine = picked.filter(function (h) { return h.getAttribute('data-stay') === s.value; });
+        if (mine.length) mine.forEach(function (h) { out.push([s, h]); });
+        else if (s.checked) out.push([s, null]);
+      });
+      return out;
+    }
+
     /* the message, in the page's language: who, how to reply, then the trip, the note and the page it came from */
     function day(value) {
       var m = iso.exec(value) && value.split('-');
@@ -394,15 +411,7 @@
       var trip = lines.length;  // what follows may be shortened for the mail app; the contact never is
       line('destination', chosen('destination').map(nameOf).concat(advise.checked ? [nameOf(advise)] : []).join(' · '));
       line('type', chosen('type').map(nameOf).join(' · '));
-      var where = [], picked = chosen('house');
-      stays.filter(function (s) {  // a ticked house counts even when its collection was not ticked with it (set by a script)
-        return s.checked || picked.some(function (h) { return h.getAttribute('data-stay') === s.value; });
-      }).forEach(function (s) {
-        var mine = picked.filter(function (h) { return h.getAttribute('data-stay') === s.value; });
-        if (mine.length) mine.forEach(function (h) { where.push(nameOf(h) + ' (' + nameOf(s) + ')'); });
-        else where.push(nameOf(s));
-      });
-      line('stay', where.join(' · '));
+      line('stay', chosenStays().map(function (x) { return x[1] ? nameOf(x[1]) + ' (' + nameOf(x[0]) + ')' : nameOf(x[0]); }).join(' · '));
       line('interest', chosen('interest').map(nameOf).join(' · '));
       line('arrival', day(from.value));
       line('departure', day(to.value));
@@ -420,7 +429,8 @@
 
     /* the checks, in the order of the page: the error stands by its field, the status line names them all, the
        focus goes to the first */
-    var checked = ['f-from', 'f-to', 'f-adults', 'f-children', 'f-rooms', 'f-name', 'f-email', 'f-phone'];
+    var checked = (endpoint ? ['g-destination', 'g-stay'] : []).concat(['f-from', 'f-to', 'f-adults', 'f-children', 'f-rooms', 'f-name', 'f-email', 'f-phone']);
+    var MAIL = /^[A-Za-z0-9.!#$%&*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;  // the spreadsheet's rule
     function flag(el, text) {
       var note = $('#' + el.id + '-error');
       el.setAttribute('aria-invalid', text ? 'true' : 'false');
@@ -438,11 +448,18 @@
       if (!field('email') || !form.elements.email.checkValidity()) problems['f-email'] = say('email_error');
       // a reply on WhatsApp needs the number; sent on WhatsApp, the message brings it along
       if (!onWhatsApp && form.elements.reply.value === 'whatsapp' && !field('phone')) problems['f-phone'] = say('phone_error');
+      if (endpoint && !onWhatsApp) {  // what the spreadsheet takes, said here rather than refused there
+        if (!problems['f-phone'] && !/^[+0-9 ()./-]*$/.test(field('phone'))) problems['f-phone'] = say('phone_chars');
+        if (!problems['f-email'] && !MAIL.test(field('email'))) problems['f-email'] = say('email_error');
+        if (values('destination').length > 6) problems['g-destination'] = say('at_most', { n: 6 });
+        if (chosenStays().length > 6) problems['g-stay'] = say('at_most', { n: 6 });
+      }
       checked.forEach(function (id) { flag($('#' + id), problems[id]); });
       var bad = checked.filter(function (id) { return problems[id]; });
       if (!bad.length) return true;
       status.textContent = say('fix', { fields: list(bad.map(function (id) { return nameOf($('#' + id)); })) });
-      $('#' + bad[0]).focus();
+      var first = $('#' + bad[0]);
+      (first.tagName === 'FIELDSET' ? $('input:checked', first) || first : first).focus();  // a group: its first ticked box
       return false;
     }
     checked.forEach(function (id) {
@@ -483,29 +500,41 @@
       if (fallback && copyBox) { copyBox.value = m.full.join('\n'); fallback.hidden = false; }  // for a desktop without a mail app: copy and paste
     }
 
-    /* with data-endpoint the enquiry goes straight to our Worker (worker/enquiry.mjs) as JSON, with the keys of the link;
-       if it cannot take it, the e-mail app is one click away, with the message ready */
-    var endpoint = form.getAttribute('data-endpoint'), opened = Date.now(), sending = false, attempt = 0;
-    var submit = $('button[type="submit"]', form), instead = $('#mail-instead');
-    function payload() {
-      var data = { source: 'form', lang: form.getAttribute('data-lang'), page: location.pathname,
-        trap: form.elements.trap ? form.elements.trap.value : '', t: Math.round((Date.now() - opened) / 1000) };
-      ['name', 'email', 'phone', 'dates', 'message'].forEach(function (k) { data[k] = field(k); });
-      data.reply = form.elements.reply.value;
-      ['destination', 'type', 'stay', 'house', 'interest'].forEach(function (k) { data[k] = values(k); });
-      data.advise = advise.checked;
-      data.flexible = flexible.checked;
-      if (iso.test(from.value)) data.date_from = from.value;
-      if (iso.test(to.value)) data.date_to = to.value;
-      ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) data[k] = +v; });
-      if (data.children > 0) data.ages = field('ages');
+    function waLink() { return 'https://wa.me/' + form.getAttribute('data-whatsapp') + '?text=' + encodeURIComponent(message().join('\n')); }
+
+    /* with data-endpoint the enquiry goes straight to our Worker (worker/enquiry.mjs) in the data contract v2, and the
+       Worker passes it on to our enquiry spreadsheet; if it is not taken, for whatever reason, the e-mail app and
+       WhatsApp are one click away, with the message ready */
+    var opened = Date.now(), sending = false, attempt = 0;
+    var submit = $('button[type="submit"]', form), instead = $('#mail-instead'), waInstead = $('#wa-instead');
+    function payload() {  // what was filled in, nothing more (llms.txt, "Send the enquiry directly")
+      var data = { v: 2, source: 'web', lang: form.getAttribute('data-lang'), source_page: location.pathname,
+        name: field('name'), email: field('email'), phone: field('phone'), reply_via: form.elements.reply.value,
+        destinations: values('destination'), open_to_suggestions: advise.checked, stay_types: values('type'),
+        stays: chosenStays().map(function (x) { return x[1] ? { stay: x[0].value, house: x[1].value } : { stay: x[0].value }; }),
+        interests: values('interest'), dates_flexible: flexible.checked, message: field('message'),
+        hp: form.elements.hp ? form.elements.hp.value : '', t: Math.round((Date.now() - opened) / 100) / 10 };
+      // the spreadsheet takes both dates, 1 to 60 nights apart; one date alone, or any other pair, goes in words
+      var a = iso.test(from.value) ? from.value : '', b = iso.test(to.value) ? to.value : '';
+      var nights = a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 864e5) : 0, words = field('dates') ? [field('dates')] : [];
+      if (nights >= 1 && nights <= 60) { data.date_from = a; data.date_to = b; } else {
+        if (a) words.push(say('arrival') + ': ' + day(a));
+        if (b) words.push(say('departure') + ': ' + day(b));
+      }
+      data.dates_text = words.join(' · ');
+      ['adults', 'children', 'rooms'].forEach(function (k) {  // no adults or no rooms reads as not given: 0 would be refused
+        var v = field(k);
+        if (/^\d{1,3}$/.test(v) && (k === 'children' || +v > 0)) data[k] = +v;
+      });
+      if (data.children > 0) data.children_ages = field('ages');
       return data;
     }
-    function failed() {  // not sent: the e-mail app opens with a new click, the message is ready to copy too
+    function failed() {  // not taken: the e-mail app and WhatsApp open with a new click; the message is ready to copy too
       sending = false;
       submit.removeAttribute('aria-disabled');
       var m = mailLink();
       if (instead) instead.href = m.href;
+      if (waInstead) waInstead.href = waLink();
       if (copyBox) copyBox.value = m.full.join('\n');
       if (fallback) fallback.hidden = false;
       status.textContent = say('not_sent');
@@ -521,7 +550,8 @@
       status.textContent = say('sending');
       var mine = ++attempt;  // an answer that comes after the wait has ended is ignored: the guest has the e-mail app by then
       var stop = window.AbortController ? new AbortController() : null;
-      var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 20000);
+      // the spreadsheet stores the enquiry and sends its mails before it answers; the Worker waits 25 seconds for it
+      var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 30000);
       fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
         credentials: 'omit', signal: stop ? stop.signal : undefined })
         .then(function (r) { return r.json().then(function (d) { return r.ok && d && d.ok && d.id ? d : null; }, function () { return null; }); })
@@ -544,7 +574,7 @@
     var wa = $('#send-whatsapp');
     if (wa) wa.addEventListener('click', function () {
       if (!valid(true)) return;
-      window.open('https://wa.me/' + form.getAttribute('data-whatsapp') + '?text=' + encodeURIComponent(message().join('\n')), '_blank', 'noopener');
+      window.open(waLink(), '_blank', 'noopener');
       status.textContent = say('wa');
     });
   }

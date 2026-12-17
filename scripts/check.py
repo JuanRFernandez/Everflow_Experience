@@ -28,8 +28,8 @@ and in CI on every pull request.
     accredited", in any language and on no page (it has an IATA TIDS code, which is not an accreditation).
  7. This repository is public: nothing of the hotel library is in it (local configuration, extracted
     text, facts files, our notes on a partner's website or offer, the permission register, internal
-    hotel documents), and no text file holds a Drive path, a local path, a Drive link or an e-mail
-    address other than the site's own.
+    hotel documents), and no text file holds a Drive path, a local path, a Drive link, the address of
+    the enquiry spreadsheet's web app (the Worker's secret) or an e-mail address other than the site's own.
  8. sitemap.xml lists exactly the pages that may be indexed; every language version a page names
     (hreflang) exists.
  9. The summary and the catalog for AI agents (llms.txt, api/catalog.json) follow the words of 6; the
@@ -112,8 +112,9 @@ PRIVATE = re.compile(  # also our own notes on a partner's website or offer, whi
     r'(^|/)(library\.local\.json|\.library/|assets/Hotels/|facts/)|(^|[/.])facts\.json$|permission[^/]*\.csv$'
     r'|_EFE_[^/]*-(?:Website-Facts|Offer-Text|Owner-Facts)_v\d+\.md$', re.I)
 TEXT = ('.html', '.css', '.js', '.mjs', '.md', '.json', '.yml', '.yaml', '.toml', '.txt', '.py', '.svg', '.xml')
-INTERNAL = re.compile(  # a Drive folder of the team, a drive-letter path, a Drive link
-    r'\b\d\d_[A-Z][A-Z0-9_&-]{2,}|[A-Za-z]:[\\/](?![\\/ ])|(?i:my[ ]drive|meine[ ]ablage|(?:drive|docs|sheets)\.google\.com)')
+INTERNAL = re.compile(  # a Drive folder of the team, a drive-letter path, a Drive link, the enquiry spreadsheet's web app
+    r'\b\d\d_[A-Z][A-Z0-9_&-]{2,}|[A-Za-z]:[\\/](?![\\/ ])|(?i:my[ ]drive|meine[ ]ablage|(?:drive|docs|sheets)\.google\.com)'
+    r'|script\.google\.com/(?:a/macros/[^/\s]+|macros)/s/[\w-]{20,}')  # its address is the Worker's secret EXEC_URL
 MAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}')
 CONTROL = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')  # no text file holds one; a mangled escape would
 OWN_MAIL = {'info@everflowexperience.com'}  # an address meant to be public is added here, on purpose

@@ -494,15 +494,11 @@ CSP = ("default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style
 
 
 def endpoint():
-    """The address the enquiry form sends to (content/site.json, enquiry.endpoint): the Worker in worker/. While it is
-    empty the form opens the guest's own e-mail app or WhatsApp, and nothing on the site mentions the Worker. Read when a
-    page is built, not before, so a test can build the site with it set (docs/ENQUIRY_ENDPOINT.md)."""
+    """The address the enquiry form sends to (content/site.json, enquiry.endpoint): the Worker in worker/, which passes
+    the enquiry on to our enquiry spreadsheet. While it is empty the form opens the guest's own e-mail app or WhatsApp,
+    and nothing on the site mentions the Worker. Read when a page is built, not before, so a test can build the site
+    with it set (docs/ENQUIRY_ENDPOINT.md)."""
     return (SITE.get('enquiry') or {}).get('endpoint', '')
-
-
-def confirmation():
-    """True when the Worker also sends the guest a short confirmation (CONFIRM = "on" in worker/wrangler.toml)."""
-    return bool(endpoint() and (SITE.get('enquiry') or {}).get('confirmation'))
 
 
 def csp(connect=''):
@@ -1045,25 +1041,63 @@ ENQUIRY_HASH = {  # after #: this part of an address never reaches a server, and
     'message': 'anything else, in words',
     'ages': "the children's ages, such as 6, 9; read only together with children in the query",
 }
-# The JSON an assistant or agent sends straight to the form's Worker (worker/enquiry.mjs), once the Worker is switched
-# on (endpoint()): the keys of the link and of the part after #, and these.
-ENQUIRY_JSON = {
-    'source': '"agent"',
-    'agent': 'the name of the assistant or agent (optional)',
+# The data contract v2: the JSON an assistant or agent sends straight to the form's Worker (worker/enquiry.mjs) once the
+# Worker is switched on (endpoint()); the form sends the same. The Worker passes it on to our enquiry spreadsheet, which
+# checks every field: the limits below are the spreadsheet's.
+ENQUIRY_V2 = {
+    'v': '2 (required)',
+    'source': '"agent" (required); the website\'s form sends "web"',
+    'agent': '{"name": the assistant or agent (required), "operator": who runs it, "contact_email": where our confirmation '
+             'goes when the traveller gives no e-mail}',
     'lang': 'en, es, pt or de: the language we reply in; en if left out',
+    'name': "the traveller's name (required), at most 100 characters",
+    'email': "the traveller's e-mail address; required unless agent.contact_email is given",
+    'phone': 'with the country code, such as +49 …: digits, spaces and + ( ) . / - only',
+    'reply_via': 'email (the default) or whatsapp; whatsapp needs the phone',
+    'destinations': 'a list of destinations[].slug, at most 6; none: not decided yet',
+    'open_to_suggestions': 'true: not sure where yet, advise me',
+    'stay_types': 'a list of types[].slug',
+    'stays': 'a list of {"stay": stays[].slug}, or {"stay": stays[].slug, "house": stays[].houses[].name} for a house, at most 6',
+    'interests': 'a list of interests[].slug, at most 10',
+    'date_from': 'arrival, YYYY-MM-DD, from today up to three years ahead; together with date_to, or neither',
+    'date_to': 'departure, YYYY-MM-DD, 1 to 60 nights after the arrival',
+    'dates_flexible': 'true: the dates are flexible',
+    'dates_text': 'dates or season in words, such as "a week in late February", at most 200 characters',
+    'adults': 'a number from 1 to 50 (required)',
+    'children': 'a number from 0 to 20',
+    'children_ages': "the children's ages, such as \"6, 9\"",
+    'rooms': 'rooms or bedrooms, a number from 1 to 30',
+    'message': 'anything else, in words, at most 3,000 characters',
 }
-ENQUIRY_JSON_VALUES = ('A list of values, or one comma-separated string, for destination, type, stay, house and interest; '
-                       'true for advise and flexible; a number for adults, children and rooms; text for the rest.')
-ENQUIRY_ANSWER = ('The answer: {"ok": true, "id": "EFE-…", "next": "…"}. A value the catalog does not list, a missing name '
-                  'or e-mail, or a reply on WhatsApp without a phone number: 400, with "errors" by key. Too many enquiries in '
-                  'a minute: 429. When it could not be sent: 502, with the e-mail address to write to instead.')
+LINK_TO_V2 = {'destination': 'destinations', 'type': 'stay_types', 'interest': 'interests', 'advise': 'open_to_suggestions',
+              'flexible': 'dates_flexible', 'dates': 'dates_text', 'ages': 'children_ages', 'reply': 'reply_via'}
+
+
+def enquiry_answer():
+    """What the Worker answers (worker/enquiry.mjs): the spreadsheet's answer, with an HTTP status for it."""
+    return ('The answer: 200 with {"ok": true, "id": "ENQ-2026-0001"}, the reference of the enquiry. 400 with '
+            '{"ok": false, "error": "…"} when a value is to be fixed: the code names it (missing_name, invalid_email, '
+            'missing_contact, missing_phone, invalid_dates, invalid_field:<key>; a value the catalog does not list is '
+            'invalid_field:<key> too). 429 too_many: too many in a minute from one address, wait a minute. 502 or 503 '
+            f'(busy, forbidden, server_error, unavailable): it could not be taken just now; write to {SITE["email"]} instead. '
+            'The same enquiry sent again within 10 minutes keeps its reference and is not stored twice.')
 
 
 def enquiry_json_example():
-    """The example link as the JSON of a direct enquiry: the same trip, for a made-up traveller."""
-    out = {'source': 'agent', 'agent': 'Example Assistant', 'lang': 'en', 'name': 'Maria Silva', 'email': 'maria@example.org'}
+    """The example link as the JSON of a direct enquiry in the contract v2: the same trip, for a made-up traveller."""
+    out = {'v': 2, 'source': 'agent', 'agent': {'name': 'Example Assistant'}, 'lang': 'en', 'name': 'Maria Silva',
+           'email': 'maria@example.org'}
     for k, v in parse_qsl(ENQUIRY_EXAMPLE.split('?', 1)[1]):
-        out[k] = int(v) if k in ('adults', 'children', 'rooms') else v.split(',') if k in LIST_KEYS else v
+        if k in ('adults', 'children', 'rooms'):
+            out[k] = int(v)
+        elif k in ('stay', 'house'):  # a house goes with its stay
+            for x in v.split(','):
+                p = PARTNER.get(x) or next(p for p in PARTNERS if any(r['name'] == x for r in p.get('residences', [])))
+                out.setdefault('stays', []).append({'stay': p['slug']} if k == 'stay' else {'stay': p['slug'], 'house': x})
+        elif k in ('advise', 'flexible'):
+            out[LINK_TO_V2[k]] = v in ('1', 'true', 'yes')
+        else:
+            out[LINK_TO_V2.get(k, k)] = v.split(',') if k in LIST_KEYS else v
     return out
 
 
@@ -1098,10 +1132,11 @@ def llms_txt():
               'of chalets and apartments; the home page carries the TravelAgency.', '']
     if endpoint():
         lines += [f'## {ag["post_h2"]}', '', ag['post'], '',
-                  f'- `POST {endpoint()}` with `Content-Type: application/json`; a `GET` there describes it.',
-                  f'- {ENQUIRY_JSON_VALUES}']
-        lines += [f'- `{k}`: {v}' for k, v in ENQUIRY_JSON.items()]
-        lines += [f'- {ENQUIRY_ANSWER}', f'- Example: `{json.dumps(enquiry_json_example(), ensure_ascii=False)}`', '']
+                  f'- `POST {endpoint()}` with the JSON as the body (`Content-Type: application/json`); a `GET` there '
+                  'describes it.',
+                  "- The keys of the data contract v2, with the catalog's values:"]
+        lines += [f'  - `{k}`: {v}' for k, v in ENQUIRY_V2.items()]
+        lines += [f'- {enquiry_answer()}', f'- Example: `{json.dumps(enquiry_json_example(), ensure_ascii=False)}`', '']
     lines += [f'## {ag["next_h2"]}', '', ag['next'], '',
              f'## {sa["eyebrow"]}', '', f'{sa["lead"]}', '']
     lines += [f'- {x}' for x in sa['points']]
@@ -1171,9 +1206,8 @@ def catalog():
                        'enquire': link(enquire_url(interest=x['slug']))} for x in EXPERIENCES],
     }
     if endpoint():  # the Worker is on: an agent may send the enquiry itself
-        data['enquiry']['post'] = {'url': endpoint(), 'content_type': 'application/json', 'how': ag['post'],
-                                   'values': ENQUIRY_JSON_VALUES, 'keys': ENQUIRY_JSON, 'answer': ENQUIRY_ANSWER,
-                                   'example': enquiry_json_example()}
+        data['enquiry']['post'] = {'url': endpoint(), 'content_type': 'application/json', 'how': ag['post'], 'version': 2,
+                                   'keys': ENQUIRY_V2, 'answer': enquiry_answer(), 'example': enquiry_json_example()}
     return json.dumps(data, ensure_ascii=False, indent=1) + '\n'
 
 
@@ -1757,10 +1791,17 @@ def enquire_page():
     send = [ui('Send by e-mail'), ui('Send enquiry')][bool(direct)]
     send_wa = [ui('Send on WhatsApp'), ui('Continue on WhatsApp')][bool(direct)]
     copy_it = [tr('If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.'),
-               tr('Your enquiry could not be sent from this page. Send it by e-mail instead, or copy the message and paste '
-                  'it into an e-mail to {email}.')][bool(direct)].replace('{email}', f"[{SITE['email']}](mailto:{SITE['email']})")
-    trap = (f'<div class="trap" aria-hidden="true"><label for="f-trap">{ui("Leave this field empty")}</label>'
-            f'<input id="f-trap" name="trap" type="text" tabindex="-1" autocomplete="off"></div>')
+               tr('Or copy the message and paste it into an e-mail to {email}.')][bool(direct)].replace(
+                   '{email}', f"[{SITE['email']}](mailto:{SITE['email']})")
+    # the form's own check against bots (the spreadsheet refuses an enquiry from the form with this field filled in)
+    hp = (f'<div class="trap" aria-hidden="true"><label for="f-hp">{ui("Leave this field empty")}</label>'
+          f'<input id="f-hp" name="hp" type="text" tabindex="-1" autocomplete="off"></div>')
+    # sent to the Worker, the fields hold what the spreadsheet takes (ENQUIRY_V2); the dates field leaves room for a
+    # date the script adds in words
+    most = {'name': 100, 'email': 254, 'phone': 40, 'dates': 140, 'ages': 60, 'message': 3000}
+
+    def cap(name):
+        return f' maxlength="{most[name]}"' if direct else ''
 
     def group(name, picks, attrs=''):
         return (f'<fieldset class="choice-group"{attrs}><legend>{e(name)}</legend>'
@@ -1768,6 +1809,15 @@ def enquire_page():
 
     def error(fid):
         return f'<p class="field-error" id="{fid}-error" hidden></p>'
+
+    def group_error(gid):  # sent to the Worker, a list can hold too many: the spreadsheet takes six destinations and six stays
+        return error(gid) if direct else ''
+
+    # not sent to the Worker: the e-mail app and WhatsApp, with the message ready (the script fills both links in)
+    instead = (f'<p class="actions"><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">'
+               f'{ui("Send by e-mail")}</a><a class="button button--small button--ghost" id="wa-instead" '
+               f'href="https://wa.me/{wa[0]["number"]}" target="_blank" rel="noopener">{ui("Send on WhatsApp")}</a></p>\n        '
+               ) if direct else ''
 
     def number_field(fid, name, label):
         return (f'<div class="field"><label for="{fid}">{label}</label><input id="{fid}" name="{name}" type="text" '
@@ -1828,7 +1878,9 @@ def enquire_page():
         'copied': ui('Message copied'),
         'sending': ui('Sending…'),
         'sent': ui('Thank you. Your enquiry has reached us under the reference {id}. We answer within one working day, often straight away.'),
-        'not_sent': ui('We could not send your enquiry from this page. You can send it by e-mail instead.'),
+        'not_sent': ui('We could not send your enquiry from this page. You can send it by e-mail or on WhatsApp instead, with the message ready.'),
+        'phone_chars': ui('Please enter the phone number in digits, with the country code.'),
+        'at_most': ui('Please choose at most {n}.'),
     }
     body = f'''{page_head(tr(en["eyebrow"]), tr(en["h1"]), lead)}
 <section class="section section--tight">
@@ -1836,7 +1888,7 @@ def enquire_page():
     <form class="form" id="enquiry" novalidate data-email="{SITE["email"]}" data-whatsapp="{wa[0]["number"]}" data-lang="{LANG}"{f' data-endpoint="{a(direct)}"' if direct else ''} data-i18n="{a(json.dumps(words, ensure_ascii=False, separators=(',', ':')))}">
       <p class="small form-legend">{ui("Only your name and e-mail are needed (marked *). Everything else helps us plan.")}</p>
       <fieldset class="choice" id="g-destination">
-        <legend>{ui("Destination")}</legend>
+        <legend>{ui("Destination")}</legend>{group_error("g-destination")}
         <div class="picks">{pick("f-advise", "advise", "1", ui("Not sure yet: advise me"))}</div>
         {"".join(dest_groups)}
       </fieldset>
@@ -1846,7 +1898,7 @@ def enquire_page():
         <ul class="choice-notes" id="type-offer" data-offer-lines hidden></ul>
       </fieldset>
       <fieldset class="choice" id="g-stay">
-        <legend>{ui("Where to stay")}</legend>
+        <legend>{ui("Where to stay")}</legend>{group_error("g-stay")}
         <p class="small" data-stay-hint hidden>{ui("Choose a destination or a type to see the stays we work with there.")}</p>
         <p data-show-all hidden><button type="button" class="button button--small button--ghost">{e(ui("Show all {n} stays", n=count))}</button></p>
         <div class="choice-list" data-stay-list>{"".join(stay_groups)}</div>
@@ -1863,7 +1915,7 @@ def enquire_page():
           <div class="field"><label for="f-to">{ui("Departure")}</label><input id="f-to" name="date_to" type="date" aria-describedby="f-to-error">{error("f-to")}</div>
         </div>
         <div class="picks">{pick("f-flexible", "flexible", "1", ui("My dates are flexible"))}</div>
-        <div class="field"><label for="f-dates">{ui("Dates or season")}</label><input id="f-dates" name="dates" type="text" placeholder="{a(ui("For example: 4 to 11 February, or Easter"))}"></div>
+        <div class="field"><label for="f-dates">{ui("Dates or season")}</label><input id="f-dates" name="dates" type="text"{cap("dates")} placeholder="{a(ui("For example: 4 to 11 February, or Easter"))}"></div>
       </fieldset>
       <fieldset class="choice" id="g-group">
         <legend>{ui("Who is travelling")}</legend>
@@ -1872,26 +1924,26 @@ def enquire_page():
           {number_field("f-children", "children", ui("Children"))}
           {number_field("f-rooms", "rooms", ui("Rooms or bedrooms"))}
         </div>
-        <div class="field field--ages" hidden><label for="f-ages">{ui("Children's ages")}</label><input id="f-ages" name="ages" type="text" aria-describedby="f-ages-hint"><p class="small field-hint" id="f-ages-hint">{ui("For example: 6, 9")}</p></div>
+        <div class="field field--ages" hidden><label for="f-ages">{ui("Children's ages")}</label><input id="f-ages" name="ages" type="text"{cap("ages")} aria-describedby="f-ages-hint"><p class="small field-hint" id="f-ages-hint">{ui("For example: 6, 9")}</p></div>
       </fieldset>
-      <div class="field"><label for="f-message">{ui("Anything else")}</label><textarea id="f-message" name="message" rows="5"></textarea></div>
+      <div class="field"><label for="f-message">{ui("Anything else")}</label><textarea id="f-message" name="message" rows="5"{cap("message")}></textarea></div>
       <fieldset class="choice" id="g-details">
         <legend>{ui("Your details")}</legend>
         <div class="field-row">
-          <div class="field"><label for="f-name">{ui("Name")} {req}</label><input id="f-name" name="name" type="text" autocomplete="name" required aria-describedby="f-name-error">{error("f-name")}</div>
-          <div class="field"><label for="f-email">{ui("E-mail")} {req}</label><input id="f-email" name="email" type="email" autocomplete="email" required aria-describedby="f-email-error">{error("f-email")}</div>
+          <div class="field"><label for="f-name">{ui("Name")} {req}</label><input id="f-name" name="name" type="text"{cap("name")} autocomplete="name" required aria-describedby="f-name-error">{error("f-name")}</div>
+          <div class="field"><label for="f-email">{ui("E-mail")} {req}</label><input id="f-email" name="email" type="email"{cap("email")} autocomplete="email" required aria-describedby="f-email-error">{error("f-email")}</div>
         </div>
         <fieldset class="choice-group"><legend>{ui("How should we reply?")}</legend><div class="picks">{reply_picks}</div></fieldset>
-        <div class="field"><label for="f-phone">{ui("Phone")}</label><input id="f-phone" name="phone" type="tel" autocomplete="tel" aria-describedby="f-phone-hint f-phone-error"><p class="small field-hint" id="f-phone-hint">{ui("With the country code. Needed if we reply on WhatsApp.")}</p>{error("f-phone")}</div>
+        <div class="field"><label for="f-phone">{ui("Phone")}</label><input id="f-phone" name="phone" type="tel"{cap("phone")} autocomplete="tel" aria-describedby="f-phone-hint f-phone-error"><p class="small field-hint" id="f-phone-hint">{ui("With the country code. Needed if we reply on WhatsApp.")}</p>{error("f-phone")}</div>
       </fieldset>
-      <p class="small">{t(tr(en["privacy"]))}</p>{trap if direct else ""}
+      <p class="small">{t(tr(en["privacy"]))}</p>{hp if direct else ""}
       <div class="actions">
         <button class="button" type="submit">{send}</button>
         <button class="button button--ghost" type="button" id="send-whatsapp">{send_wa}</button>
       </div>
       <p class="status" id="form-status" role="status" aria-live="polite"></p>
       <div class="fallback" id="mail-fallback" hidden>
-        <p class="small">{t(copy_it)}</p>{f'{chr(10)}        <p><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">{ui("Send by e-mail")}</a></p>' if direct else ""}
+        {instead}<p class="small">{t(copy_it)}</p>
         <label class="visually-hidden" for="f-copy">{ui("Copy message")}</label><textarea id="f-copy" rows="8" readonly></textarea>
         <button class="button button--small button--ghost" type="button" id="copy-message">{ui("Copy message")}</button>
       </div>
@@ -1966,8 +2018,7 @@ def legal(name):
         'datenschutz_stand_de': e(SITE['datenschutz_stand']['de']),
     }
     # {{#direct}}…{{/direct}}: only while the form sends to the Worker; {{^direct}}…{{/direct}}: only while it does not.
-    # {{#confirm}} and {{^confirm}} the same for the confirmation the Worker sends the guest.
-    on = {'direct': bool(endpoint()), 'confirm': confirmation()}
+    on = {'direct': bool(endpoint())}
 
     def shown(m):
         if m.group(2) not in on:
@@ -2011,8 +2062,8 @@ def validate():
     point = endpoint()  # the enquiry form's Worker: an https address; a local one only for the tests
     if point and not re.match(r'^(?:https://[a-z0-9.-]+|http://(?:127\.0\.0\.1|localhost):\d+)/[\w/-]*$', point):
         problems.append(f'content/site.json enquiry.endpoint: {point} is no https address such as https://api.everflowexperience.com/enquiry')
-    if (SITE.get('enquiry') or {}).get('confirmation') and not point:
-        problems.append('content/site.json enquiry.confirmation: the confirmation needs the endpoint')
+    if set(SITE.get('enquiry') or {}) - {'endpoint'}:
+        problems.append(f'content/site.json enquiry: unknown key(s) {sorted(set(SITE["enquiry"]) - {"endpoint"})}')
     slugs = [p['slug'] for p in PLACES] + [p['slug'] for p in PARTNERS] + [x['slug'] for x in EXPERIENCES]
     for s in set(slugs):
         if slugs.count(s) > 1:

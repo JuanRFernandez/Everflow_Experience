@@ -20,8 +20,7 @@
   "copyright": "© 2022–2026 EverFlow Experience · Juan Rodrigo Fernandez, München",
   "impressum_stand": "18. November 2026",
   "enquiry": {
-    "endpoint": "",
-    "confirmation": false
+    "endpoint": ""
   },
   "datenschutz_stand": {
     "en": "14 December 2026",
