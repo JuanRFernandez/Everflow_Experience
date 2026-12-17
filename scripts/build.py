@@ -492,11 +492,12 @@ LIST_MAX = 6  # the stays one enquiry holds: the enquiry spreadsheet takes six
 def keep_button(p, r=None, small=True):
     """The button that keeps a stay in the visitor's list for one enquiry: a hotel, one house (r) of a collection, or
     the whole collection. The list lives in the browser only (localStorage, everflow.js) and fills in "Where to stay"
-    on the enquiry page. Hidden until the script shows it: without the script there is no list."""
+    on the enquiry page. Hidden until the script shows it: without the script there is no list. Its label says what it
+    does ("Add to my enquiry", then "✓ In my enquiry"), so it has no aria-pressed: a toggle's name would not change."""
     house = f' data-keep-house="{a(r["name"])}"' if r is not None else ''
     name = r['name'] if r is not None else tro(p['name'])
     size = ' button--small' if small else ''
-    return (f'<button type="button" class="button{size} button--ghost keep" data-keep="{p["slug"]}"{house} aria-pressed="false" hidden>'
+    return (f'<button type="button" class="button{size} button--ghost keep" data-keep="{p["slug"]}"{house} hidden>'
             f'<span class="keep-add">{e(ui("Add to my enquiry"))}</span><span class="keep-in">{e(ui("In my enquiry"))}</span>'
             f'<span class="visually-hidden">: {e(name)}</span></button>')
 
@@ -531,20 +532,23 @@ def header(current, en_url):
                  f'<ul class="lang-list">{"".join(langs)}</ul></details>')
     cur = ' aria-current="page"' if current.startswith(localized('/enquire/')) else ''
     links.append(f'<a class="button button--small" href="{localized("/enquire/")}"{cur}>{ui("Plan a trip")}</a>')
-    # the visitor's list ("Add to my enquiry"): shown by the script once it holds a stay; on a phone it stays in view
+    # the visitor's list ("Add to my enquiry"): shown by the script once it holds a stay; on a phone it stays in view.
+    # Last in the header, where it is drawn: the keyboard reaches it in the order the eye does. On the enquiry page it
+    # leads to Where to stay on the same page, so nothing typed there is lost.
     mark = ('<svg class="list-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">'
             '<path d="M4 1.5h8v13l-4-3.2-4 3.2z"/></svg>')
-    keep = (f'<a class="list-link" href="{localized("/enquire/")}" data-list-link data-one="{a(ui("1 stay"))}" '
+    target = '#g-stay' if cur else localized('/enquire/')
+    keep = (f'<a class="list-link" href="{target}"{cur} data-list-link data-one="{a(ui("1 stay"))}" '
             f'data-many="{a(ui("{n} stays"))}" hidden>{mark}<span class="list-label">{ui("My enquiry")}</span>'
             '<span class="list-count" aria-hidden="true" data-list-count></span><span class="visually-hidden" data-list-stays></span></a>')
     return f'''<header class="site-header" lang="{LANGS[LANG]["html"]}">
   <div class="wrap header-inner">
     <a class="brand" href="{localized("/")}"><img src="/assets/img/brand/wordmark-ink.svg" width="360" height="173" alt="{a(ui("EverFlow Experience, home"))}"></a>
-    {keep}
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span class="menu-icon" aria-hidden="true"></span>{ui("Menu")}</button>
     <nav class="site-nav" id="site-nav" aria-label="{a(ui("Main"))}">
       {(chr(10) + '      ').join(links)}
     </nav>
+    {keep}
   </div>
 </header>'''
 

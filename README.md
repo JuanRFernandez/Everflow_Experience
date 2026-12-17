@@ -194,13 +194,15 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   interactive map"; the map shown first is drawn from Natural Earth data and served from this repo. No cookies, no tracking, no cookie banner.
   The one thing the site keeps in the browser is the visitor's list ("Add to my enquiry", localStorage): only the
   stays and the day of the last change, no identifier, at most six, deleted after 30 days without a change
-  (privacy policy 3.2).
+  (privacy policy 3.2). The enquiry form follows it while it exists and never starts one by itself; a stay that
+  is no longer on the site leaves it when the form opens. The enquiry page's history entry (history.state) notes
+  which ticks the link brought and which the list did, so a reload or Back keeps them apart.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
   photos a partner gave us. `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
-  e-mail or WhatsApp with the message ready; nothing is stored. `scripts/check.py` fails on a
+  e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser. `scripts/check.py` fails on a
   price, or on booking, reservation or payment wording (in the text, in labels and alt texts,
   and in the script's texts).
 - **Legal pages stay current.** A change of address, tax status, tool or provider goes into
