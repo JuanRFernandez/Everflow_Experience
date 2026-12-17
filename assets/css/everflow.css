@@ -206,6 +206,26 @@ th{color:var(--ink);font-weight:600}
 .card-foot{display:flex;flex-direction:column;align-items:flex-start;gap:.75rem;margin-top:auto;padding-top:.75rem}
 .card-foot .card-meta{margin:0 !important;padding:0}
 .card-enquire{position:relative;z-index:2}
+
+/* ---------- the visitor's list ("Add to my enquiry", shown by everflow.js): the button on a stay, the link with the
+   count in the header (on a phone beside the menu, the count alone), and the short notice of what changed ---------- */
+.keep{position:relative;z-index:2}
+.keep[aria-pressed="true"] .keep-add,.keep[aria-pressed="false"] .keep-in{display:none}
+.keep-in::before{content:"✓ ";content:"✓ " / ""}
+.keep[aria-pressed="true"]{background:var(--cream-2);border-color:var(--accent-dark);color:var(--accent-dark)}
+.keep[aria-pressed="true"]:hover{background:var(--cream-2);border-color:var(--ink);color:var(--ink)}  /* a phone keeps the hover after a tap: the kept look stays */
+.list-link{order:3;display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;padding:.3rem .7rem;border:1px solid var(--line);border-radius:var(--radius);color:var(--ink);text-decoration:none;font:600 .875rem/1 var(--sans)}
+.list-link:hover{border-color:var(--ink)}
+.list-icon{fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
+.list-count{display:inline-grid;place-items:center;min-width:1.4rem;height:1.4rem;padding:0 .35rem;border-radius:999px;background:var(--ink);color:var(--cream);font-size:.75rem}
+.site-nav{margin-left:auto}
+@media (max-width:63.99rem){.list-link{order:0;margin-left:auto}}
+@media (max-width:29.99rem){.list-label{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (forced-colors:active){.list-count{forced-color-adjust:none;background:CanvasText;color:Canvas}}
+.list-note{margin:0 0 .75rem;font-weight:600;color:var(--ink)}
+.list-toast{position:fixed;left:50%;bottom:1.25rem;z-index:70;width:max-content;max-width:calc(100% - 2rem);margin:0;padding:.75rem 1.1rem;border-radius:var(--radius);background:var(--ink);color:var(--cream);font-weight:600;font-size:.9375rem;box-shadow:0 12px 24px rgba(23,20,15,.18);opacity:0;transform:translate(-50%,1rem);pointer-events:none;transition:opacity .2s,transform .2s}
+.list-toast.is-shown{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.list-toast{transition:none}}
 .visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
 /* ---------- "Where to stay": the filters (shown by everflow.js) ---------- */

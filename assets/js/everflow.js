@@ -157,6 +157,92 @@
     });
   }
 
+  /* ---------- the visitor's list for one enquiry ("Add to my enquiry"): the stays they keep, in this browser only
+     (localStorage, no cookie), until the enquiry page fills them in. It holds the stays and the day of the last change,
+     nothing else and no identifier; at most six stays, as one enquiry takes; on the first visit 30 days after the last
+     change it is deleted. Nothing of it leaves the browser unless the visitor sends the enquiry. ---------- */
+  var LIST_KEY = 'everflow-enquiry-list', LIST_MAX = 6, LIST_DAYS = 30;
+  var showList = function () {};  // set by initKeep: the buttons and the header follow the list
+  function localDay() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function listStore() {  // null where the browser keeps nothing (storage blocked): then there is no list at all
+    try { var s = window.localStorage; s.getItem(LIST_KEY); return s; } catch (err) { return null; }
+  }
+  function sameStay(x, y) { return x.stay === y.stay && (x.house || '') === (y.house || ''); }
+  function readList() {
+    var s = listStore(), data = null;
+    if (!s) return [];
+    try { data = JSON.parse(s.getItem(LIST_KEY) || 'null'); } catch (err) { data = null; }
+    if (!data) { s.removeItem(LIST_KEY); return []; }
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(data.day || '') ? Date.parse(data.day) : NaN;
+    if (!Array.isArray(data.stays) || !((Date.parse(localDay()) - day) / 864e5 < LIST_DAYS)) {  // 30 days without a change
+      s.removeItem(LIST_KEY);
+      return [];
+    }
+    var out = [];
+    data.stays.forEach(function (x) {  // only what a button of this site writes: a stay's slug and a house's name
+      if (!x || typeof x.stay !== 'string' || !/^[a-z0-9-]{1,80}$/.test(x.stay)) return;
+      var item = typeof x.house === 'string' && x.house && x.house.length <= 100 ? { stay: x.stay, house: x.house } : { stay: x.stay };
+      if (out.length < LIST_MAX && !out.some(function (y) { return sameStay(y, item); })) out.push(item);
+    });
+    return out;
+  }
+  function writeList(items) {
+    var s = listStore();
+    if (!s) return;
+    try {
+      if (items.length) s.setItem(LIST_KEY, JSON.stringify({ day: localDay(), stays: items.slice(0, LIST_MAX) }));
+      else s.removeItem(LIST_KEY);
+    } catch (err) { /* the browser refused to store it: the list stays as it was */ }
+  }
+
+  /* the buttons on the stays, the count in the header, and the short notice of what changed */
+  function initKeep() {
+    if (!listStore()) return;  // the buttons and the header link stay hidden
+    var buttons = $$('[data-keep]'), link = $('[data-list-link]'), notice = $('[data-list-status]'), hiding = null;
+    function itemOf(b) {
+      var house = b.getAttribute('data-keep-house');
+      return house ? { stay: b.getAttribute('data-keep'), house: house } : { stay: b.getAttribute('data-keep') };
+    }
+    function tell(key, vars) {
+      if (!notice) return;
+      var s = notice.getAttribute('data-' + key) || '';
+      Object.keys(vars || {}).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+      notice.textContent = s;
+      notice.classList.add('is-shown');
+      window.clearTimeout(hiding);
+      hiding = window.setTimeout(function () { notice.classList.remove('is-shown'); }, 5000);
+    }
+    showList = function () {
+      var items = readList();
+      buttons.forEach(function (b) {
+        var mine = itemOf(b);
+        b.setAttribute('aria-pressed', items.some(function (x) { return sameStay(x, mine); }) ? 'true' : 'false');
+        b.hidden = false;
+      });
+      if (!link) return;
+      link.hidden = !items.length;
+      $('[data-list-count]', link).textContent = items.length;
+      $('[data-list-stays]', link).textContent = ': ' + link.getAttribute(items.length === 1 ? 'data-one' : 'data-many').split('{n}').join(items.length);
+    };
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var items = readList(), mine = itemOf(b), name = $('.visually-hidden', b).textContent.replace(/^:\s*/, '');
+        if (items.some(function (x) { return sameStay(x, mine); })) {
+          writeList(items.filter(function (x) { return !sameStay(x, mine); }));
+          tell('removed', { name: name });
+        } else if (items.length >= LIST_MAX) {
+          tell('full');
+        } else {
+          writeList(items.concat([mine]));
+          tell('added', { name: name });
+        }
+        showList();
+      });
+    });
+    window.addEventListener('storage', function (ev) { if (ev.key === LIST_KEY || ev.key === null) showList(); });  // another tab
+    showList();
+  }
+
   /* ---------- enquiry: the choices are linked, a link fills the form in (several values each:
      ?destination=zermatt,megeve&type=chalet&house=Chalet%20141&adults=2&date_from=2027-02-06; the contact after #,
      which never reaches a server), the address keeps the trip, and the message opens in the visitor's own e-mail app
@@ -274,6 +360,37 @@
       var s = stayOf(h);
       if (s) { s.checked = true; toggleOf(s).setAttribute('aria-expanded', 'true'); }
     });
+    /* the visitor's list ("Add to my enquiry") adds its stays, with their destinations, to what the link brings */
+    var fromList = 0, kept = readList();
+    var listed = kept.length > 0;  // only a list the visitor made with the buttons follows the form; the form alone keeps nothing
+    kept.forEach(function (k) {
+      var s = stays.filter(function (x) { return x.value === k.stay; })[0];
+      if (!s) return;  // a stay no longer listed on the site
+      if (k.house) {
+        var h = houses.filter(function (x) { return x.value === k.house && x.getAttribute('data-stay') === k.stay; })[0];
+        if (!h) return;
+        h.checked = true;
+        toggleOf(s).setAttribute('aria-expanded', 'true');
+      }
+      s.checked = true;
+      dests.forEach(function (d) { if (d.value === s.getAttribute('data-place')) d.checked = true; });
+      fromList++;
+    });
+    var listNote = $('[data-list-note]', form);
+    if (listNote && fromList) {
+      listNote.textContent = listNote.getAttribute(fromList === 1 ? 'data-one' : 'data-many').split('{n}').join(fromList);
+      listNote.hidden = false;
+    }
+    function keepList() {  // the stays ticked here become the list: each house, or a whole collection or hotel
+      if (!listed) return;
+      var picked = chosen('house'), items = [];
+      stays.forEach(function (s) {
+        var mine = picked.filter(function (h) { return h.getAttribute('data-stay') === s.value; });
+        if (mine.length) mine.forEach(function (h) { items.push({ stay: s.value, house: h.value }); });
+        else if (s.checked) items.push({ stay: s.value });
+      });
+      if (listStore()) { writeList(items); showList(); }
+    }
     var yes = /^(1|true|yes)$/i;
     if (yes.test(params.get('advise') || '')) advise.checked = true;
     if (yes.test(params.get('flexible') || '')) flexible.checked = true;
@@ -347,10 +464,11 @@
         }
         refresh(false);
         write();
+        keepList();
       });
     });
     houses.forEach(function (h) {
-      h.addEventListener('change', function () { var s = stayOf(h); if (h.checked && s) s.checked = true; refresh(false); write(); });
+      h.addEventListener('change', function () { var s = stayOf(h); if (h.checked && s) s.checked = true; refresh(false); write(); keepList(); });
     });
     $$('.house-toggle', form).forEach(function (t) {
       t.addEventListener('click', function () {
@@ -373,7 +491,7 @@
     ages();
     phoneNeeded();
     limits();
-    if (location.search) write();  // a value the page does not know, or free text, leaves the address
+    if (location.search || fromList) write();  // a value the page does not know, or free text, leaves the address
 
     /* the message, in the page's language: who, how to reply, then the trip, the note and the page it came from */
     function day(value) {
@@ -724,6 +842,7 @@
     initLightbox();
     window.addEventListener('load', initVideo);  // the video waits for the page
     initWhatsAppLinks();
+    initKeep();
     initEnquiry();
     initMap();
     initStayFilters();
