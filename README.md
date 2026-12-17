@@ -48,7 +48,7 @@ the sources, `_site/` is the build.
 ├── pyproject.toml             # the lint settings
 ├── CLAUDE.md                  # rules for Claude sessions in this repo
 ├── .claude/skills/hotels/     # the steps for a hotel question, a partner page, an offer
-└── _site/                     # THE BUILT SITE (git-ignored): pages, sitemap.xml, robots.txt, CNAME, a copy of assets/
+└── _site/                     # THE BUILT SITE (git-ignored): pages, sitemap.xml, robots.txt, llms.txt, api/catalog.json, CNAME, a copy of assets/
 ```
 
 ## Working on the site
@@ -66,7 +66,9 @@ the sources, `_site/` is the build.
    (its choices, the link in and out, every enquiry link of the site, the checks, the message in four
    languages, time zones, no script), `test_guides.py` the guides in three languages, `test_stay.py`
    "Where to stay", `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
-   Las Leñas; every suite ends with a sideways-scroll check at 320 to 1440 px.
+   Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
+   the stay pages) and the way it takes, from the catalog to a filled-in form; every page suite ends
+   with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -103,7 +105,7 @@ a chosen collection offers its houses. A destination without a listed stay gets 
 that fit". Only name and e-mail are required; a reply on WhatsApp makes the phone required when the
 form goes by e-mail. A link fills the form in, with several values per key, comma-separated or repeated:
 
-    /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&date_from=2027-02-06
+    /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February
 
 The keys: `destination`, `type`, `stay` and `interest` (slugs); `house` (a house's name, repeated for
 more than one); `advise=1`; `date_from` and `date_to` (YYYY-MM-DD); `flexible=1`; `dates` (free text);
@@ -140,8 +142,23 @@ link on a page in one language never leads to a page in another (`tests/test_lan
 
 The home page has a section for guests from Brazil and Argentina (coaching in Portuguese and
 Spanish, the flights, Las Leñas, the guide written for them); on the Spanish and Portuguese home
-pages it comes right after the hero. `_site/llms.txt` sums the site up for AI assistants, built
-from the content like the pages.
+pages it comes right after the hero.
+
+For AI assistants and agents, built from the content like the pages and in English:
+`_site/llms.txt` sums the site up, and says first how to request a proposal (the form, the link
+that fills it in with its keys, the contact after `#`) and what happens next; its texts are in
+`content/pages.json` under `agents`. `_site/api/catalog.json` lists every choice of the enquiry form
+(the destinations, the stays with the houses of a collection, the types, the activities), each with
+the value the link takes, its page and its own enquiry link, and the keys of the link
+(`ENQUIRY_QUERY`, `ENQUIRY_HASH`, `ENQUIRY_ENCODING` and the example in `scripts/build.py`, which
+follow `assets/js/everflow.js`; the example has no fixed date, so it never goes stale). Every stay
+page carries schema.org data in its language, saying only what that page shows: a `Hotel` or a
+`LodgingBusiness` (a house of apartments) in its destination, or for a collection the list of its
+houses (`House`, `Apartment`) with the figures, labels and text of their cards, since a collection is
+no business of that name; a photo carries the credit line the page shows under it (`creditText`).
+The home page carries the `TravelAgency`. None of it gives a price:
+`scripts/check.py` fails on a price or offer in the schema.org data and in the catalog, and when the
+catalog's values are not exactly those of the form.
 
 `content/i18n/es.json`, `pt.json` and `de.json` map each English text of the pages to its translation.
 A new or changed English text has no translation until it is added: the page shows it in English

@@ -17,7 +17,7 @@ and in CI on every pull request.
     names); every credit is in the Impressum.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
-    description attributes and in the script's texts), no reserva, no form of pagar/pagamento and
+    description attributes, in the schema.org data and in the script's texts), no reserva, no form of pagar/pagamento and
     no comisión/comissão on the Spanish and Portuguese pages, no buchen/Buchung (compounds and
     buchbar, umbuchen included), reservieren, bezahlen/Zahlung, Kaution, Stornierung or Provision on
     the German pages; no regional brand line; German quotes
@@ -29,6 +29,10 @@ and in CI on every pull request.
     address other than the site's own.
  8. sitemap.xml lists exactly the pages that may be indexed; every language version a page names
     (hreflang) exists.
+ 9. The summary and the catalog for AI agents (llms.txt, api/catalog.json) follow the words of 6; the
+    schema.org data of every page is valid JSON with no price or offer in it; the catalog offers
+    exactly the choices of the enquiry form, and every address it gives is a page of the site (an
+    anchor, an id on it).
 Warnings: unreferenced files under assets/img, assets/video, assets/css, assets/js; a text that has
 no translation in content/i18n/ yet (the page shows it in English), and a translation no page uses.
 Exit code 1 on any failure.
@@ -112,8 +116,33 @@ CONTROL = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')  # no text file ho
 OWN_MAIL = {'info@everflowexperience.com'}  # an address meant to be public is added here, on purpose
 PLACEHOLDER_MAIL = re.compile(r'@example\.(?:org|com|net)$', re.I)  # the reserved domains the tests use for made-up guests
 IMG_MAX = 950 * 1024  # scripts/photos.py keeps 800 px under 180 KB, 1600 px under 480 KB, 2400 px under 900 KB
+LD = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
+SALE = re.compile(r'price|offer', re.I)  # a schema.org property that would state a price or an offer for sale
 
 failures, warnings, referenced = [], [], set()
+
+
+def strings(x):
+    """Every text of a JSON document, its keys left out."""
+    if isinstance(x, dict):
+        for v in x.values():
+            yield from strings(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from strings(v)
+    elif isinstance(x, str):
+        yield x
+
+
+def keys(x):
+    """Every key of a JSON document, at any depth."""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield k
+            yield from keys(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from keys(v)
 
 
 def courtesy_lines():
@@ -271,7 +300,7 @@ if os.path.isfile(f'{SITE_DIR}/llms.txt'):  # the summary for AI assistants foll
     for m in ACCREDITED.finditer(summary):
         failures.append(f'{SITE_DIR}/llms.txt says "{m.group(0)}"; EverFlow has an IATA TIDS code, not an IATA accreditation')
     for link in re.findall(r'\]\(https://everflowexperience\.com(/[^)]*)\)', summary):
-        if not os.path.isfile(resolve(f'{SITE_DIR}/index.html', link)):
+        if not os.path.isfile(resolve(f'{SITE_DIR}/index.html', link.split('#')[0].split('?')[0])):
             failures.append(f'{SITE_DIR}/llms.txt links {link}, which has no page')
 if not PAGES:
     failures.append(f'{SITE_DIR}/ holds no pages: run python scripts/build.py first')
@@ -330,22 +359,34 @@ for page in PAGES:
             failures.append(f'{page}: photo {fig["stay"]} is credited "{caption}", not "{given[1]}" as content/destinations.json says')
         elif slug in credits and caption not in credits[slug] and caption not in COURTESY:
             failures.append(f'{page}: photo {fig["stay"]} is credited "{caption}", which is not a credit line of {slug} in content/partners.json')
+    data = []  # the texts of the schema.org data: search engines and assistants read them like the page
+    for block in LD.findall(text):
+        try:
+            found = json.loads(block)
+        except ValueError as err:
+            failures.append(f'{page}: its schema.org data is not valid JSON ({err})')
+            continue
+        data += strings(found)
+        for k in keys(found):
+            if SALE.search(k):
+                failures.append(f'{page}: its schema.org data has "{k}"; no prices or offers on the site')
+    data = ' ' + ' '.join(data)
     visible = html.unescape(TAGS.sub(' ', CODE.sub(' ', text)))
-    for m in PRICE.finditer(html.unescape(CODE.sub(' ', text))):  # attributes count: alt, title, meta
+    for m in PRICE.finditer(html.unescape(CODE.sub(' ', text)) + data):  # attributes count: alt, title, meta
         failures.append(f'{page}: shows a price ("{m.group(0).strip()}"); prices never go on the site')
     for m in ACCREDITED.finditer(html.unescape(TAGS.sub(' ', text))):  # the legal pages too, and the structured data
         failures.append(f'{page}: says "{m.group(0)}"; EverFlow has an IATA TIDS code, not an IATA accreditation')
     if page not in LEGAL:
-        readable = visible + ' ' + ' '.join(html.unescape(m.group(1)) for m in READABLE.finditer(CODE.sub(' ', text)))
+        readable = visible + ' ' + ' '.join(html.unescape(m.group(1)) for m in READABLE.finditer(CODE.sub(' ', text))) + data
         for m in BOOKING.finditer(readable):
             failures.append(f'{page}: says "{m.group(0)}"; the site takes no bookings and no payments (say plan, arrange, enquire)')
         for m in NOT_SAID.finditer(readable):
             failures.append(f'{page}: says "{m.group(0)}"; the site does not mention commissions or racers')
     if rel(page).startswith(('es/', 'pt/')) and page not in LEGAL:  # attributes count: the enquiry form's messages are in one
-        for m in NOT_SAID_ES_PT.finditer(html.unescape(CODE.sub(' ', text))):
+        for m in NOT_SAID_ES_PT.finditer(html.unescape(CODE.sub(' ', text)) + data):
             failures.append(f'{page}: says "{m.group(0)}"; the site takes no bookings and does not mention commissions')
     if rel(page).startswith('de/') and page not in LEGAL:
-        for m in NOT_SAID_DE.finditer(html.unescape(CODE.sub(' ', text))):
+        for m in NOT_SAID_DE.finditer(html.unescape(CODE.sub(' ', text)) + data):
             failures.append(f'{page}: says "{m.group(0)}"; the site takes no bookings and does not mention commissions')
     for m in ALTERNATE.finditer(text):
         if resolve('index.html', m.group(1)) not in PAGES:
@@ -367,6 +408,49 @@ for page in PAGES:
         target = page if not target_ref else resolve(page, target_ref.split('?')[0])
         if target in parsed and anchor not in parsed[target].ids:
             failures.append(f'{page}: link to #{anchor} on {target}, which has no such id')
+
+# ---------------------------------------------------------------- 9. the catalog for AI agents
+CATALOG = f'{SITE_DIR}/api/catalog.json'
+catalog = None
+if not os.path.isfile(CATALOG):
+    failures.append(f'{CATALOG} is missing: run python scripts/build.py')
+else:
+    try:
+        catalog = json.load(open(CATALOG, encoding='utf-8'))
+    except ValueError as err:
+        failures.append(f'{CATALOG} is not valid JSON ({err})')
+if catalog is not None:
+    said = ' '.join(strings(catalog))
+    for m in list(PRICE.finditer(said)) + list(BOOKING.finditer(said)) + list(NOT_SAID.finditer(said)) + list(ACCREDITED.finditer(said)):
+        failures.append(f'{CATALOG} says "{m.group(0)}"; no prices, bookings, payments or commissions, no "IATA accredited"')
+    for k in keys(catalog):
+        if SALE.search(k):
+            failures.append(f'{CATALOG} has "{k}"; no prices or offers')
+    for address in sorted({m.group(0) for m in MAIL.finditer(said)} - OWN_MAIL):
+        failures.append(f'{CATALOG} holds the e-mail address {address}; only the site\'s own address goes in')
+    for s in strings(catalog):  # every address it gives is a page of the site, and an anchor an id on that page
+        if not s.startswith(build.SITE['url'] + '/'):
+            continue
+        ref, _, anchor = s[len(build.SITE['url']):].partition('#')
+        target = resolve(f'{SITE_DIR}/index.html', ref.split('?')[0])
+        if not os.path.isfile(target):
+            failures.append(f'{CATALOG} gives {s}, which has no page')
+        elif anchor and target in parsed and anchor not in parsed[target].ids:
+            failures.append(f'{CATALOG} gives {s}, but {target} has no id {anchor}')
+    form = open(f'{SITE_DIR}/enquire/index.html', encoding='utf-8').read() if os.path.isfile(f'{SITE_DIR}/enquire/index.html') else ''
+    offered = {}
+    for m in re.finditer(r'<input type="checkbox" id="[^"]+" name="([^"]+)" value="([^"]*)"', form):
+        offered.setdefault(m.group(1), set()).add(html.unescape(m.group(2)))
+    listed = {'destination': {d['slug'] for d in catalog.get('destinations', [])},
+              'type': {k['slug'] for k in catalog.get('types', [])},
+              'stay': {s['slug'] for s in catalog.get('stays', [])},
+              'house': {h['name'] for s in catalog.get('stays', []) for h in s.get('houses', [])},
+              'interest': {x['slug'] for x in catalog.get('interests', [])}}
+    for key, values in listed.items():
+        if values != offered.get(key, set()):
+            failures.append(f'{CATALOG}: its {key} values are not those of the enquiry form '
+                            f'(only in the catalog: {sorted(values - offered.get(key, set()))[:3]}, '
+                            f'only in the form: {sorted(offered.get(key, set()) - values)[:3]})')
 
 # Every credit shown under a photo is listed in the Impressum.
 if f'{SITE_DIR}/impressum.html' in parsed:
