@@ -8,10 +8,15 @@
 
    Besides /enquiry: GET /__relayed gives what reached the stand-in (relay_key, Content-Type and body of each POST; the
    method of each follow-up request); POST /__env changes the configuration: limit (requests allowed before 429; resets
-   the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, and answer, what the stand-in answers next: "ok", "error:<code>",
-   "html" (a page, not JSON) or "down" (the connection drops). */
+   the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok", "error:<code>",
+   "html" (a page, not JSON) or "down" (the connection drops), and advance, seconds the clock (Date.now) moves on, so
+   the Worker's copy of the catalog grows old without a wait. */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
+
+const realNow = Date.now;
+let ahead = 0;  // milliseconds the clock has been moved on (POST /__env {"advance": seconds})
+Date.now = () => realNow() + ahead;
 
 const site = process.argv[2];
 const KEY = 'test-relay-key-0123456789abcdef0123456789abcdef';
@@ -85,6 +90,7 @@ const server = http.createServer(async (req, res) => {
     const patch = JSON.parse(raw.toString('utf8'));
     if ('limit' in patch) { state.limit = patch.limit; state.count = 0; }
     if ('answer' in patch) state.answer = patch.answer;
+    if ('advance' in patch) ahead += patch.advance * 1000;
     for (const k of ['MIN_SECONDS', 'EXEC_URL', 'RELAY_KEY']) if (k in patch) env[k] = patch[k];
     res.writeHead(204);
     res.end();

@@ -438,6 +438,12 @@
     }
     function valid(onWhatsApp) {
       var problems = {};
+      if (endpoint) {  // the phone as the spreadsheet cleans it, back in the field: Apple Contacts wraps a number in direction marks
+        var phone = form.elements.phone;
+        var clean = phone.value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+          .replace(/[\t\n\r]+/g, ' ').replace(/[\u00A0\u2007\u202F]/g, ' ').trim();  // a no-break space is a space
+        if (clean !== phone.value) phone.value = clean;
+      }
       [from, to].forEach(function (d) { if (d.validity && d.validity.badInput) problems[d.id] = say('date_error'); });
       if (!problems['f-from'] && !problems['f-to'] && iso.test(from.value) && iso.test(to.value) && to.value < from.value) problems['f-to'] = say('order_error');
       [from, to].forEach(function (d) {  // typed or linked, a date before today or past the three years
@@ -451,6 +457,10 @@
       if (endpoint && !onWhatsApp) {  // what the spreadsheet takes, said here rather than refused there
         if (!problems['f-phone'] && !/^[+0-9 ()./-]*$/.test(field('phone'))) problems['f-phone'] = say('phone_chars');
         if (!problems['f-email'] && !MAIL.test(field('email'))) problems['f-email'] = say('email_error');
+        [['adults', 50], ['children', 20], ['rooms', 30]].forEach(function (k) {  // none or 0 adults or rooms is left out, never refused
+          var el = form.elements[k[0]];
+          if (!problems[el.id] && +field(k[0]) > k[1]) problems[el.id] = say('most_error', { n: k[1] });
+        });
         if (values('destination').length > 6) problems['g-destination'] = say('at_most', { n: 6 });
         if (chosenStays().length > 6) problems['g-stay'] = say('at_most', { n: 6 });
       }
@@ -537,8 +547,22 @@
       if (waInstead) waInstead.href = waLink();
       if (copyBox) copyBox.value = m.full.join('\n');
       if (fallback) fallback.hidden = false;
-      status.textContent = say('not_sent');
-      if (instead) instead.focus();
+      status.textContent = say('not_sent') + (m.cut ? ' ' + say('long') : '');
+      var at = document.activeElement;  // the focus moves only if the guest has not taken it elsewhere meanwhile
+      if (instead && (!at || at === submit || at === document.body)) instead.focus();
+    }
+    if (endpoint) {  // after a failure the guest may still change the form: the two links and the copy box follow
+      if (instead) instead.addEventListener('click', function () { instead.href = mailLink().href; });
+      if (waInstead) waInstead.addEventListener('click', function () { waInstead.href = waLink(); });
+      ['input', 'change'].forEach(function (type) {
+        form.addEventListener(type, function (ev) {
+          if (!fallback || fallback.hidden || ev.target === copyBox) return;
+          var m = mailLink();
+          if (copyBox) copyBox.value = m.full.join('\n');
+          if (instead) instead.href = m.href;
+          if (waInstead) waInstead.href = waLink();
+        });
+      });
     }
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -563,6 +587,7 @@
           form.classList.add('is-sent');
           if (fallback) fallback.hidden = true;
           status.textContent = say('sent', { id: String(d.id) });
+          form.dispatchEvent(new CustomEvent('everflow:sent'));  // the enquiry is with us: another part of the page may act on it
         }, function () { if (mine !== attempt) return; window.clearTimeout(wait); failed(); });
     });
     if (copyButton && copyBox) copyButton.addEventListener('click', function () {

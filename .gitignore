@@ -39,7 +39,8 @@ facts/
 # the built site: scripts/build.py writes it, GitHub Actions deploys it
 _site/
 
-# the enquiry Worker's local files: Wrangler's bundles, and the secrets of wrangler dev (the mailbox never goes in)
+# the enquiry Worker's local files: Wrangler's bundles, and the secrets file of wrangler dev (EXEC_URL and RELAY_KEY,
+# which never go into the repository)
 worker/.wrangler/
 worker/node_modules/
 worker/.dev.vars*

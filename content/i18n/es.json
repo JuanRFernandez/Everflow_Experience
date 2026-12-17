@@ -990,6 +990,7 @@
  "Please choose a date within the next three years.": "Elige una fecha dentro de los próximos tres años.",
  "Please choose at most {n}.": "Por favor, elige como máximo {n}.",
  "Please complete the date.": "Completa la fecha.",
+ "Please enter a number up to {n}.": "Por favor, ingresa un número hasta {n}.",
  "Please enter a number.": "Ingresa un número.",
  "Please enter a valid e-mail address.": "Por favor, ingresa una dirección de correo electrónico válida.",
  "Please enter the phone number in digits, with the country code.": "Por favor, ingresa el número de teléfono en dígitos, con el código de país.",

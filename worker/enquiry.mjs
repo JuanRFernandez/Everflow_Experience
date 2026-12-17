@@ -12,7 +12,10 @@
    - the size (20,000 characters at most, as the spreadsheet), the JSON, "v": 2 and the source;
    - the form's own checks, for "source": "web" only: the field people leave empty ("hp") and the seconds the page was
      open ("t", more than MIN_SECONDS). A browser cannot fake its origin; a script can, so the limits are the real guard;
-   - destinations, stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json).
+   - destinations, stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json),
+     read at most every five minutes; a value that copy does not know has the catalog read again past both caches,
+     once the copy is more than a minute old and at most once a minute, so a stay just published is mostly taken at
+     once, and at the latest about six minutes later.
 
    The answer is the spreadsheet's, with an HTTP status for it: ok 200; busy 503; forbidden and server_error 502;
    any other error 400. The Worker's own: too_many 429; no usable answer from the spreadsheet 502 ("unavailable").
@@ -38,6 +41,7 @@ const STATUS = { busy: 503, forbidden: 502, server_error: 502, unavailable: 502,
 const LISTS = { destinations: 'destinations', stay_types: 'types', interests: 'interests' };  // key: the catalog's list
 
 let cached = null;  // the catalog, read at most every five minutes by each copy of the Worker
+let freshAt = 0;    // when this copy last read it past the caches
 
 export default {
   async fetch(request, env) {
@@ -82,7 +86,7 @@ async function enquire(request, env) {
     const t = input.t;
     if (input.hp !== '' || typeof t !== 'number' || !Number.isFinite(t) || t <= Number(env.MIN_SECONDS || 3)) return fail('rejected');
   }
-  const wrong = offCatalog(input, await readCatalog(env));
+  const wrong = await checkCatalog(input, env);
   if (wrong) return fail(`invalid_field:${wrong}`);
   return relay(raw, env);
 }
@@ -126,11 +130,27 @@ function offCatalog(q, catalog) {  // the first key with a value the catalog doe
   return '';
 }
 
-async function readCatalog(env) {
+async function checkCatalog(input, env) {  // the first key with a value the catalog does not list, or ''
+  const wrong = offCatalog(input, await readCatalog(env));
+  /* the copy here, and Cloudflare's, may be minutes older than the site: a value it does not know has the catalog
+     read once more past both caches, once that copy is more than a minute old and at most once a minute */
   const now = Date.now();
-  if (cached && now - cached.at < 5 * 60000) return cached.data;
+  if (!wrong || !cached || now - cached.at <= 60000 || now - freshAt <= 60000) return wrong;
+  freshAt = now;
+  const data = await loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`);
+  return data ? offCatalog(input, data) : wrong;
+}
+
+async function readCatalog(env) {
+  if (cached && Date.now() - cached.at < 5 * 60000) return cached.data;
+  const data = await loadCatalog(`${env.SITE}/api/catalog.json`, { cf: { cacheTtl: 300, cacheEverything: true } });
+  return data || (cached ? cached.data : null);
+}
+
+async function loadCatalog(url, init) {  // the catalog, kept for the next enquiries; null when it cannot be read
+  const now = Date.now();
   try {
-    const res = await fetch(`${env.SITE}/api/catalog.json`, { cf: { cacheTtl: 300, cacheEverything: true } });
+    const res = await fetch(url, init);
     if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json();
     if (!data || !Array.isArray(data.destinations) || !Array.isArray(data.stays)) throw new Error('not the catalog');
@@ -138,7 +158,7 @@ async function readCatalog(env) {
     return data;
   } catch (err) {  // an enquiry is never lost to it: the spreadsheet checks the values on its own
     console.error('catalog unavailable:', String((err && err.message) || err).slice(0, 80));
-    return cached ? cached.data : null;
+    return null;
   }
 }
 

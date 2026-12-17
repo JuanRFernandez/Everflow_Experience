@@ -1052,7 +1052,7 @@ ENQUIRY_V2 = {
     'lang': 'en, es, pt or de: the language we reply in; en if left out',
     'name': "the traveller's name (required), at most 100 characters",
     'email': "the traveller's e-mail address; required unless agent.contact_email is given",
-    'phone': 'with the country code, such as +49 …: digits, spaces and + ( ) . / - only',
+    'phone': 'with the country code, such as +49 …: digits, spaces and + ( ) . / - only, at most 40 characters',
     'reply_via': 'email (the default) or whatsapp; whatsapp needs the phone',
     'destinations': 'a list of destinations[].slug, at most 6; none: not decided yet',
     'open_to_suggestions': 'true: not sure where yet, advise me',
@@ -1063,9 +1063,9 @@ ENQUIRY_V2 = {
     'date_to': 'departure, YYYY-MM-DD, 1 to 60 nights after the arrival',
     'dates_flexible': 'true: the dates are flexible',
     'dates_text': 'dates or season in words, such as "a week in late February", at most 200 characters',
-    'adults': 'a number from 1 to 50 (required)',
+    'adults': 'a number from 1 to 50; leave it out when the traveller has not said',
     'children': 'a number from 0 to 20',
-    'children_ages': "the children's ages, such as \"6, 9\"",
+    'children_ages': "the children's ages, such as \"6, 9\", at most 60 characters",
     'rooms': 'rooms or bedrooms, a number from 1 to 30',
     'message': 'anything else, in words, at most 3,000 characters',
 }
@@ -1796,9 +1796,10 @@ def enquire_page():
     # the form's own check against bots (the spreadsheet refuses an enquiry from the form with this field filled in)
     hp = (f'<div class="trap" aria-hidden="true"><label for="f-hp">{ui("Leave this field empty")}</label>'
           f'<input id="f-hp" name="hp" type="text" tabindex="-1" autocomplete="off"></div>')
-    # sent to the Worker, the fields hold what the spreadsheet takes (ENQUIRY_V2); the dates field leaves room for a
-    # date the script adds in words
-    most = {'name': 100, 'email': 254, 'phone': 40, 'dates': 140, 'ages': 60, 'message': 3000}
+    # sent to the Worker, the fields hold what the spreadsheet takes (ENQUIRY_V2); the dates field leaves room for both
+    # dates the script may add in words (Spanish takes the most: "Llegada: 30 de septiembre de 2027 · Salida: …", 71
+    # characters with the separators), so the 200 characters of dates_text always hold them
+    most = {'name': 100, 'email': 254, 'phone': 40, 'dates': 128, 'ages': 60, 'message': 3000}
 
     def cap(name):
         return f' maxlength="{most[name]}"' if direct else ''
@@ -1812,6 +1813,9 @@ def enquire_page():
 
     def group_error(gid):  # sent to the Worker, a list can hold too many: the spreadsheet takes six destinations and six stays
         return error(gid) if direct else ''
+
+    def described(gid):  # the group names its error, so a screen reader reads it with the group
+        return f' aria-describedby="{gid}-error"' if direct else ''
 
     # not sent to the Worker: the e-mail app and WhatsApp, with the message ready (the script fills both links in)
     instead = (f'<p class="actions"><a class="button button--small" id="mail-instead" href="mailto:{SITE["email"]}">'
@@ -1869,7 +1873,8 @@ def enquire_page():
         'fix': ui('Please check: {fields}.'),
         'name_error': ui('Please enter your name.'), 'email_error': ui('Please enter a valid e-mail address.'),
         'phone_error': ui('Please enter your phone number: we reply on WhatsApp.'),
-        'number_error': ui('Please enter a number.'), 'date_error': ui('Please complete the date.'),
+        'number_error': ui('Please enter a number.'), 'most_error': ui('Please enter a number up to {n}.'),
+        'date_error': ui('Please complete the date.'),
         'order_error': ui('The departure is before the arrival.'),
         'range_error': ui('Please choose a date within the next three years.'),
         'mail': tr('Your e-mail app should open with the message ready. Send it from there. If nothing opens, write to {email}.'),
@@ -1887,7 +1892,7 @@ def enquire_page():
   <div class="wrap enquire">
     <form class="form" id="enquiry" novalidate data-email="{SITE["email"]}" data-whatsapp="{wa[0]["number"]}" data-lang="{LANG}"{f' data-endpoint="{a(direct)}"' if direct else ''} data-i18n="{a(json.dumps(words, ensure_ascii=False, separators=(',', ':')))}">
       <p class="small form-legend">{ui("Only your name and e-mail are needed (marked *). Everything else helps us plan.")}</p>
-      <fieldset class="choice" id="g-destination">
+      <fieldset class="choice" id="g-destination"{described("g-destination")}>
         <legend>{ui("Destination")}</legend>{group_error("g-destination")}
         <div class="picks">{pick("f-advise", "advise", "1", ui("Not sure yet: advise me"))}</div>
         {"".join(dest_groups)}
@@ -1897,7 +1902,7 @@ def enquire_page():
         <div class="picks">{type_picks}</div>
         <ul class="choice-notes" id="type-offer" data-offer-lines hidden></ul>
       </fieldset>
-      <fieldset class="choice" id="g-stay">
+      <fieldset class="choice" id="g-stay"{described("g-stay")}>
         <legend>{ui("Where to stay")}</legend>{group_error("g-stay")}
         <p class="small" data-stay-hint hidden>{ui("Choose a destination or a type to see the stays we work with there.")}</p>
         <p data-show-all hidden><button type="button" class="button button--small button--ghost">{e(ui("Show all {n} stays", n=count))}</button></p>

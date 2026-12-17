@@ -1,11 +1,13 @@
 """The enquiry form sending straight to our Worker (worker/enquiry.mjs), switched off and on.
 
-Off, as content/site.json has it until the Worker is deployed: nothing on the site names the Worker, the pages may
-connect to the site only, and the privacy policy is the one published. On: the site is built again with the endpoint
-set to the Worker, run by Node on a local port in front of a stand-in for our enquiry spreadsheet (tests/worker_host.mjs).
-The form sends the data contract v2 to it in a browser, in English and Portuguese, and offers e-mail and WhatsApp with
-the message ready whenever the enquiry is not taken. The Worker's answers to an agent's JSON, to values the catalog does
-not list, to a bot, to a flood and to each answer of the spreadsheet are checked one by one.
+Off, as content/site.json keeps it until the Worker is deployed: the site is built here with the endpoint empty,
+whatever content/site.json says. Nothing on it names the Worker, the pages may connect to the site only, and the
+privacy policy is the one published. On: the site is built again with the endpoint set to the Worker, run by Node on a
+local port in front of a stand-in for our enquiry spreadsheet (tests/worker_host.mjs). The form sends the data contract
+v2 to it in a browser, in English, Spanish and Portuguese, says on the page what the spreadsheet would refuse, and
+offers e-mail and WhatsApp with the message ready whenever the enquiry is not taken. The Worker's answers to an agent's
+JSON, to values the catalog does not list (and to a stay published after the Worker read it), to a bot, to a flood
+and to each answer of the spreadsheet are checked one by one.
 python -X utf8 test_endpoint.py <repo root>"""
 import datetime
 import functools
@@ -24,7 +26,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, unquote
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = sys.argv[1]
 SITE = os.path.join(ROOT, '_site')
@@ -40,6 +42,15 @@ WORDS = re.compile(r'\bbook\w*|\breserv\w*|\bpa(?:y|id)\w*|\bcommission', re.I) 
 ID = re.compile(r'ENQ-\d{4}-\d{4}')
 KEY = 'test-relay-key-0123456789abcdef0123456789abcdef'  # the relay key of tests/worker_host.mjs
 WA = build.SITE['whatsapp'][0]['number']
+NOT_SENT = 'We could not send your enquiry from this page. You can send it by e-mail or on WhatsApp instead, with the message ready.'
+LONG = 'The message was too long for some e-mail apps, so it was shortened there. The full message is below, ready to copy.'
+# what the spreadsheet's validateEnquiry_ refuses an agent's enquiry without: "v": 2, "source": "agent", agent.name, the
+# traveller's name and an e-mail (the traveller's, or agent.contact_email); adults may be left out
+REQUIRED = {'v', 'source', 'agent', 'name', 'email'}
+# the texts of the privacy policy that stand only while the form sends to the Worker (3.1, 3.4 and 9)
+DIRECT_TEXTS = ('the service behind our enquiry form', 'der Dienst hinter unserem Anfrageformular', 'form service', 'Formular-Dienst',
+                'spreadsheet', 'Anfragetabelle', 'confirmation of receipt', 'Eingangsbestätigung', 'send the enquiry straight',
+                'die Anfrage direkt', 'after our last contact', 'nach unserem letzten Kontakt', '{{')
 
 
 def check(cond, what):
@@ -48,35 +59,60 @@ def check(cond, what):
         fails.append(what)
 
 
-def read(rel, folder=SITE):
-    with open(os.path.join(folder, rel), encoding='utf-8') as f:
-        return f.read()
-
-
 def policy(text):
     m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', text)
     return html.unescape(m.group(1)) if m else ''
 
 
-# ---------------------------------------------------------------- off: the site as it is published
-generated = [os.path.join(dp, f) for dp, dirs, fs in os.walk(SITE) if 'assets' not in os.path.relpath(dp, SITE).split(os.sep)
-             for f in fs if f.endswith(('.html', '.txt', '.json', '.xml'))]
-named = [os.path.relpath(p, SITE) for p in generated if 'api.everflowexperience.com' in open(p, encoding='utf-8').read()]
-check(not build.endpoint() and not named, f'off: no page, no llms.txt and no catalog names the Worker ({named[:3]})')
-check(all("connect-src 'self';" in policy(read(p)) for p in [os.path.relpath(x, SITE) for x in generated if x.endswith('.html')]),
-      'off: every page may connect to the site only')
+def built(point):
+    """The pages, llms.txt and the catalog as the build writes them, with the form's endpoint set to `point` ('': off),
+    whatever content/site.json says."""
+    saved = build.SITE.get('enquiry')
+    build.SITE['enquiry'] = {'endpoint': point}
+    try:
+        return build.render_all()
+    finally:
+        if saved is None:
+            del build.SITE['enquiry']
+        else:
+            build.SITE['enquiry'] = saved
+
+
+def described_as(locator, text):
+    """True when a screen reader reads `text` as the element's description."""
+    try:
+        expect(locator).to_have_accessible_description(text, timeout=3000)
+        return True
+    except AssertionError:
+        return False
+
+
+# ---------------------------------------------------------------- off: the site built with the endpoint empty
+off = built('')
+named = sorted(p for p, text in off.items() if 'api.everflowexperience.com' in text)
+check(not named, f'off: no page, no llms.txt and no catalog names the Worker ({named[:3]})')
+pages = [p for p in off if p.endswith('.html')]
+check(all("connect-src 'self';" in policy(off[p]) for p in pages), f'off: every page may connect to the site only ({len(pages)} pages)')
 for lang in LANG_DIRS:
-    form = read(lang + 'enquire/index.html')
+    form = off[lang + 'enquire/index.html']
     check('data-endpoint' not in form and 'name="hp"' not in form and 'id="mail-instead"' not in form and 'id="wa-instead"' not in form
-          and 'maxlength="3000"' not in form and 'id="g-stay-error"' not in form,
-          f'off: /{lang}enquire/ opens the e-mail app as before (no endpoint, no hidden field, no limits of the spreadsheet)')
-check('## Send the enquiry directly' not in read('llms.txt') and 'post' not in json.loads(read('api/catalog.json'))['enquiry'],
+          and 'maxlength="3000"' not in form and 'maxlength="128"' not in form and 'id="g-stay-error"' not in form
+          and 'aria-describedby="g-destination-error"' not in form and 'aria-describedby="g-stay-error"' not in form,
+          f'off: /{lang}enquire/ opens the e-mail app as before (no endpoint, no hidden field, no limits or group errors of the spreadsheet)')
+check('## Send the enquiry directly' not in off['llms.txt'] and 'post' not in json.loads(off['api/catalog.json'])['enquiry'],
       'off: llms.txt and the catalog offer the form link only')
-policy_off = read('datenschutz.html')
-check('has no server behind it' in policy_off and 'keinen Server im Hintergrund' in policy_off and 'form service' not in policy_off
-      and 'spreadsheet' not in policy_off and '{{' not in policy_off, 'off: the privacy policy is the published one')
+for lang in ('', 'de/'):
+    text = html.unescape(off[lang + 'datenschutz.html'])
+    found = [x for x in DIRECT_TEXTS if x in text]
+    check('The enquiry form on this website has no server behind it.' in text and 'Nothing is stored on the website itself.' in text
+          and 'Das Anfrageformular dieser Website hat keinen Server im Hintergrund.' in text
+          and 'Auf der Website selbst wird nichts gespeichert.' in text and not found,
+          f'off: /{lang}datenschutz.html has the published 3.4 (the form has no server behind it) and none of the texts for the Worker ({found})')
 
 # ---------------------------------------------------------------- the Worker, run by Node
+catalog_reads = []  # the Worker's requests for the catalog, with their query: ?fresh=… is a read past the caches
+
+
 class Overlay(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -86,6 +122,11 @@ class Overlay(http.server.SimpleHTTPRequestHandler):
             super().handle()
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             pass
+
+    def do_GET(self):
+        if self.path.startswith('/api/catalog.json'):
+            catalog_reads.append(self.path)
+        super().do_GET()
 
     def translate_path(self, path):
         p = super().translate_path(path)
@@ -133,11 +174,7 @@ def configure(**kw):
 
 
 # ---------------------------------------------------------------- on: the site built with the endpoint set
-build.SITE['enquiry'] = {'endpoint': ENDPOINT}
-try:
-    out = build.render_all()
-finally:
-    build.SITE['enquiry'] = {'endpoint': ''}
+out = built(ENDPOINT)
 for path, text in out.items():
     full = os.path.join(VARIANT, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -155,15 +192,22 @@ for lang, send, wa, lead in (('', 'Send enquiry', 'Continue on WhatsApp', 'The f
           and 'id="mail-instead" href="mailto:' in form and f'id="wa-instead" href="https://wa.me/{WA}"' in form,
           f'on: /{lang}enquire/ sends to the Worker ("{send}", "{wa}", the lead says so); e-mail and WhatsApp stand ready')
     check(all(f'name="{n}" type="{t}" maxlength="{m}"' in form for n, t, m in (('name', 'text', 100), ('email', 'email', 254),
-                                                                                 ('phone', 'tel', 40), ('dates', 'text', 140), ('ages', 'text', 60)))
+                                                                                 ('phone', 'tel', 40), ('dates', 'text', 128), ('ages', 'text', 60)))
           and 'rows="5" maxlength="3000"' in form and 'id="g-destination-error"' in form and 'id="g-stay-error"' in form,
           f'on: /{lang}enquire/ takes what the spreadsheet takes')
+    check('id="g-destination" aria-describedby="g-destination-error"' in form and 'id="g-stay" aria-describedby="g-stay-error"' in form,
+          f'on: /{lang}enquire/: the destinations and the stays name their own error, read with the group')
     check(policy(form) == build.CSP.replace("connect-src 'self'", f"connect-src 'self' {API}"),
           f'on: /{lang}enquire/ may connect to the Worker as well')
 others = [p for p in out if p.endswith('.html') and not p.endswith('enquire/index.html')]
 check(all("connect-src 'self';" in policy(out[p]) for p in others), f'on: the other {len(others)} pages may still connect to the site only')
 for lang in ('', 'de/'):
     text = html.unescape(out[lang + 'datenschutz.html'])
+    hosting = re.findall(r'<h3>3\.1 .*?(?=<h3>3\.2 )', text, re.S)  # 3.1 in English, then in German
+    check(len(hosting) == 2 and all('Cloudflare, Inc.' in h for h in hosting)
+          and 'the service behind our enquiry form, see section 3.4' in hosting[0]
+          and 'der Dienst hinter unserem Anfrageformular, siehe Abschnitt 3.4' in hosting[1],
+          f'on: /{lang}datenschutz.html: 3.1 names Cloudflare as the service behind the enquiry form')
     check('our form service at api.everflowexperience.com' in text and 'Formular-Dienst unter api.everflowexperience.com' in text
           and 'our enquiry spreadsheet in Google Workspace' in text and 'Anfragetabelle in Google Workspace' in text
           and 'Cloudflare and Google process the data on our behalf as our processors (Art. 28 GDPR)' in text
@@ -182,9 +226,15 @@ check(f'`POST {ENDPOINT}`' in direct and 'once the traveller has agreed' in dire
       and all(f'  - `{k}`: ' in direct for k in build.ENQUIRY_V2) and set(example) <= set(build.ENQUIRY_V2) and example['v'] == 2
       and example == build.enquiry_json_example() and 'ENQ-2026-0001' in direct and not WORDS.search(direct),
       'on: llms.txt gives the address, every key of the contract v2, the answers and an example made of documented keys')
-post = json.loads(out['api/catalog.json'])['enquiry']['post']
+enquiry = json.loads(out['api/catalog.json'])['enquiry']
+post = enquiry['post']
 check(post['url'] == ENDPOINT and post['example'] == example and post['keys'] == build.ENQUIRY_V2 and post['version'] == 2,
       'on: the catalog gives the same')
+said = {k for k, v in build.ENQUIRY_V2.items() if 'required' in v}
+check(said == REQUIRED and build.ENQUIRY_V2['name'].startswith("the traveller's name (required)")
+      and 'required unless agent.contact_email is given' in build.ENQUIRY_V2['email'] and 'leave it out' in build.ENQUIRY_V2['adults']
+      and enquiry['required'] == ['name', 'email'],
+      f'on: the contract v2 calls required only what the spreadsheet requires; adults may be left out ({sorted(said ^ REQUIRED)})')
 addresses = set(re.findall(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}', summary + out['api/catalog.json']))
 check(all(x == build.SITE['email'] or x.endswith('@example.org') for x in addresses),
       f'on: llms.txt and the catalog hold no address but the site\'s and the made-up traveller\'s, as scripts/check.py requires ({sorted(addresses)})')
@@ -218,6 +268,36 @@ plain_stay = next(s for s in cat['stays'] if not s.get('houses'))
 house = coll['houses'][0]['name']
 status, _, _ = call('POST', {**example, 'stays': [{'stay': coll['slug'], 'house': house}, {'stay': plain_stay['slug']}]})
 check(status == 200, 'a house with its stay, and a stay alone, are taken')
+
+# a stay published after the Worker read the catalog: its copy holds until it is more than a minute old; then a value
+# it does not know has the catalog read again past both caches (?fresh=), at most once a minute. The clock of
+# tests/worker_host.mjs moves on instead of the test waiting.
+served = os.path.join(VARIANT, 'api', 'catalog.json')
+newcomer = {**plain_stay, 'slug': 'just-published', 'name': 'Just Published'}
+just = {**example, 'stays': [{'stay': 'just-published'}]}
+nowhere = {**example, 'stays': [{'stay': 'nowhere'}]}
+configure(advance=61)
+call('POST', nowhere)  # the Worker's copy of the catalog is a new one after this
+with open(served, 'w', encoding='utf-8', newline='\n') as f:
+    f.write(json.dumps({**cat, 'stays': cat['stays'] + [newcomer]}, ensure_ascii=False, indent=1) + '\n')
+reads = len(catalog_reads)
+status, _, text = call('POST', just)
+check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads,
+      'a stay published after the Worker read the catalog: refused while its copy is less than a minute old, which it keeps')
+configure(advance=61)
+status, _, text = call('POST', just)
+fresh = catalog_reads[reads:]
+check(status == 200 and len(fresh) == 1 and fresh[0].startswith('/api/catalog.json?fresh='),
+      f'a minute later the same enquiry has the catalog read again, past the caches, and the new stay is taken ({fresh})')
+status, _, text = call('POST', nowhere)
+check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads + 1,
+      'a stay the catalog does not list is still refused, and the catalog is not read again within the minute')
+configure(advance=61)
+status, _, text = call('POST', nowhere)
+check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads + 2
+      and catalog_reads[-1].startswith('/api/catalog.json?fresh='), 'a minute on, the catalog is read once more, and that stay is still refused')
+with open(served, 'w', encoding='utf-8', newline='\n') as f:
+    f.write(out['api/catalog.json'])
 
 for said, code, error in (('error:busy', 503, 'busy'), ('error:server_error', 502, 'server_error'),
                           ('error:invalid_field:adults', 400, 'invalid_field:adults'), ('error:missing_contact', 400, 'missing_contact'),
@@ -287,6 +367,7 @@ configure(limit=1000)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.environ.get('BROWSER_CHANNEL', 'chrome') or None, headless=True)
     pg = browser.new_context(viewport={'width': 1280, 'height': 900}).new_page()
+    pg.context.route('https://wa.me/**', lambda r: r.abort())  # a WhatsApp link the test follows goes nowhere
     errors, console = [], []
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.on('console', lambda m: console.append(m.text) if m.type == 'error' else None)
@@ -296,21 +377,39 @@ with sync_playwright() as pw:
     def status_line():
         return pg.inner_text('#form-status')
 
-    def send(url, contact='#name=Ana&email=ana%40example.org'):
-        """Opens the form, waits past the form's own check of the seconds, sends it; what reached the spreadsheet."""
-        pg.goto('about:blank')  # a fresh page: an address that differs only after # would not load again
+    def count_sent():
+        """Counts the event the page dispatches on the form once the enquiry is taken: window.sentEvents."""
+        pg.eval_on_selector('#enquiry', "form => { window.sentEvents = 0; form.addEventListener('everflow:sent', () => { window.sentEvents += 1; }); }")
+
+    def open_form(url, contact='#name=Ana&email=ana%40example.org'):
+        """Opens the form (a fresh page: an address that differs only after # would not load again) and waits past
+        the form's own check of the seconds; the Worker of the tests refuses the form within its first second."""
+        pg.goto('about:blank')
         pg.goto(BASE + url + contact)
-        time.sleep(1.6)  # the Worker of the tests refuses the form within its first second
+        count_sent()
+        time.sleep(1.6)
+
+    def send(url, contact='#name=Ana&email=ana%40example.org'):
+        """Opens the form and sends it; returns how many enquiries had reached the spreadsheet before."""
+        open_form(url, contact)
         before = len(posts())
         pg.click(SUBMIT)
         return before
 
+    def taken(before):
+        """Waits up to 10 seconds for the thanks; the enquiry that reached the spreadsheet ({} when none did)."""
+        for _ in range(100):  # no wait_for_function: the page's policy forbids a string to eval
+            if 'ENQ-' in status_line():
+                break
+            pg.wait_for_timeout(100)
+        new = posts()[before:]
+        return json.loads(new[0]['body']) if new else {}
+
     before = send(build.ENQUIRY_EXAMPLE, '#name=Ana&email=ana%40example.org&message=Two%20weeks%2C%20maybe')
     box = pg.eval_on_selector('#f-hp', 'el => { const r = el.getBoundingClientRect(); return [r.right, el.tabIndex, el.closest("[aria-hidden]") !== null]; }')
     check(box[0] <= 0 and box[1] == -1 and box[2], 'the hidden field is off screen, out of the tab order and hidden from screen readers')
-    pg.locator('#form-status', has_text='ENQ-').wait_for(timeout=10000)  # no string to eval: the page's policy forbids it
+    sent = taken(before)
     new = posts()[before:]
-    sent = json.loads(new[0]['body']) if new else {}
     rid = (ID.search(status_line()) or [''])[0]
     want = {'v': 2, 'source': 'web', 'lang': 'en', 'source_page': '/enquire/', 'name': 'Ana', 'email': 'ana@example.org', 'phone': '',
             'reply_via': 'email', 'destinations': ['zermatt', 'megeve'], 'open_to_suggestions': False, 'stay_types': ['chalet'],
@@ -324,6 +423,7 @@ with sync_playwright() as pw:
     pg.click(SUBMIT, force=True)  # aria-disabled: Playwright would wait for it to be enabled
     time.sleep(0.5)
     check(len(posts()) == before + 1, 'a second click sends nothing more')
+    check(pg.evaluate('window.sentEvents') == 1, 'the form is told once that the enquiry was taken (the event everflow:sent)')
     check(not console and not errors, f'no script or policy error while sending ({(console + errors)[:2]})')
 
     # Portuguese, WhatsApp, a collection's houses
@@ -335,21 +435,35 @@ with sync_playwright() as pw:
     time.sleep(1.6)
     before = len(posts())
     pg.click(SUBMIT)
-    pg.locator('#form-status', has_text='ENQ-').wait_for(timeout=10000)
-    sent = json.loads(posts()[before]['body'])
-    check(sent['stays'] == [{'stay': coll['slug'], 'house': n} for n in two] and sent['lang'] == 'pt' and sent['source_page'] == '/pt/enquire/'
-          and sent['reply_via'] == 'whatsapp' and sent['phone'] == '+55 11 5555 0100' and sent['children_ages'] == '6, 9'
-          and (sent['adults'], sent['children'], sent['rooms']) == (4, 2, 3)
-          and (sent['date_from'], sent['date_to']) == (f'{YEAR}-02-13', f'{YEAR}-02-20') and sent['dates_text'] == '',
+    sent = taken(before)
+    check(sent.get('stays') == [{'stay': coll['slug'], 'house': n} for n in two] and sent.get('lang') == 'pt'
+          and sent.get('source_page') == '/pt/enquire/' and sent.get('reply_via') == 'whatsapp' and sent.get('phone') == '+55 11 5555 0100'
+          and sent.get('children_ages') == '6, 9' and (sent.get('adults'), sent.get('children'), sent.get('rooms')) == (4, 2, 3)
+          and (sent.get('date_from'), sent.get('date_to')) == (f'{YEAR}-02-13', f'{YEAR}-02-20') and sent.get('dates_text') == '',
           'the Portuguese enquiry carries its houses with their stay, WhatsApp, the dates, the group and the ages')
     check(status_line().startswith('Obrigado. Recebemos sua consulta'), 'the thanks are in Portuguese')
 
     # what the spreadsheet does not take as dates or numbers goes in words, or not at all
-    before = send(f'/enquire/?destination=lech&date_from={YEAR}-02-13&dates=Easter&adults=0&rooms=0')
-    pg.locator('#form-status', has_text='ENQ-').wait_for(timeout=10000)
-    sent = json.loads(posts()[before]['body'])
-    check('date_from' not in sent and sent['dates_text'].startswith('Easter · Arrival: ') and str(YEAR) in sent['dates_text']
-          and 'adults' not in sent and 'rooms' not in sent, f'one date alone goes in words; no adults or rooms is not given ({sent["dates_text"]})')
+    sent = taken(send(f'/enquire/?destination=lech&date_from={YEAR}-02-13&dates=Easter&adults=0&rooms=0'))
+    words = sent.get('dates_text', '')
+    check(sent and 'date_from' not in sent and words.startswith('Easter · Arrival: ') and str(YEAR) in words
+          and 'adults' not in sent and 'rooms' not in sent, f'one date alone goes in words; no adults or rooms is not given ({words})')
+    # the longest dates in words, in Spanish: with the 128 characters of the field, within the spreadsheet's 200
+    sent = taken(send(f'/es/enquire/?destination=lech&date_from={YEAR}-09-30&date_to={YEAR + 1}-09-30&dates=' + 'x' * 200))
+    words = sent.get('dates_text', '')
+    check(words == 'x' * 128 + f' · Llegada: 30 de septiembre de {YEAR} · Salida: 30 de septiembre de {YEAR + 1}' and len(words) <= 200,
+          f'the dates field and both dates in words fit the spreadsheet ({len(words)} characters)')
+    # the most the spreadsheet takes
+    sent = taken(send('/enquire/?destination=lech&adults=50&children=20&rooms=30'))
+    check((sent.get('adults'), sent.get('children'), sent.get('rooms')) == (50, 20, 30), '50 adults, 20 children and 30 rooms are sent')
+    # a number copied from Apple Contacts comes wrapped in direction marks; a no-break space reads as a space
+    open_form('/enquire/?destination=lech&reply=whatsapp')
+    pg.fill('#f-phone', chr(0x202D) + '+49' + chr(0xA0) + '170 1234567' + chr(0x202C))
+    before = len(posts())
+    pg.click(SUBMIT)
+    sent = taken(before)
+    check(sent.get('phone') == '+49 170 1234567' and pg.input_value('#f-phone') == '+49 170 1234567',
+          'a phone number in direction marks, with a no-break space: cleaned as the spreadsheet cleans it, in the field and in the enquiry')
 
     # the spreadsheet's limits, said on the page before anything is sent
     seven = [s['slug'] for s in cat['stays']][:7]
@@ -358,12 +472,20 @@ with sync_playwright() as pw:
              'f-phone', 'Please enter the phone number in digits, with the country code.'),
             ('an address the spreadsheet does not take', '/enquire/?destination=lech', "#name=Ana&email=o'neil%40example.org",
              'f-email', 'Please enter a valid e-mail address.'),
+            ('51 adults', '/enquire/?destination=lech&adults=51', '#name=Ana&email=ana%40example.org', 'f-adults', 'Please enter a number up to 50.'),
+            ('21 children', '/enquire/?destination=lech&children=21', '#name=Ana&email=ana%40example.org', 'f-children',
+             'Please enter a number up to 20.'),
+            ('31 rooms', '/enquire/?destination=lech&rooms=31', '#name=Ana&email=ana%40example.org', 'f-rooms', 'Please enter a number up to 30.'),
+            ('seven destinations', '/enquire/?destination=' + ','.join(d['slug'] for d in cat['destinations'][:7]),
+             '#name=Ana&email=ana%40example.org', 'g-destination', 'Please choose at most 6.'),
             ('seven stays', '/enquire/?stay=' + ','.join(seven), '#name=Ana&email=ana%40example.org', 'g-stay', 'Please choose at most 6.')):
         before = send(url, contact)
         time.sleep(0.5)
         focused = pg.evaluate('document.activeElement.name || document.activeElement.id')
         check(len(posts()) == before and pg.inner_text(f'#{field}-error') == said and status_line().startswith('Please check: ')
-              and focused in (field, 'stay', field.replace('f-', '')), f'{what}: said by the field, nothing sent ({focused})')
+              and focused in (field, field.replace('f-', '').replace('g-', '')), f'{what}: said by the field, nothing sent ({focused})')
+        if field.startswith('g-'):
+            check(described_as(pg.locator(f'#{field}'), said), f'{what}: a screen reader reads the error with the group')
 
     # not taken, whatever the reason: e-mail and WhatsApp are one click away, with the message ready
     for how, setup, reached in (('refused by the Worker', lambda: configure(MIN_SECONDS='60'), 0),
@@ -371,6 +493,7 @@ with sync_playwright() as pw:
                                 ('unreachable', lambda: pg.route(ENDPOINT, lambda r: r.abort()), 0)):
         pg.goto('about:blank')
         pg.goto(BASE + '/enquire/?destination=lech#name=Ana&email=ana%40example.org')
+        count_sent()
         setup()
         time.sleep(1.6)
         before, opened = len(posts()), len(mailtos)
@@ -378,16 +501,74 @@ with sync_playwright() as pw:
         pg.wait_for_selector('#mail-fallback:not([hidden])', timeout=25000)
         mail = pg.get_attribute('#mail-instead', 'href') or ''
         wa = pg.get_attribute('#wa-instead', 'href') or ''
-        check(status_line() == 'We could not send your enquiry from this page. You can send it by e-mail or on WhatsApp instead, with the message ready.'
+        check(status_line() == NOT_SENT
               and mail.startswith('mailto:info@everflowexperience.com?subject=') and 'Lech' in unquote(mail)
               and wa.startswith(f'https://wa.me/{WA}?text=') and 'Lech' in unquote(wa) and 'ana@example.org' in unquote(wa)
               and pg.evaluate('document.activeElement.id') == 'mail-instead' and 'Lech' in pg.input_value('#f-copy')
               and len(posts()) == before + reached and len(mailtos) == opened,
               f'{how}: the page says so and offers e-mail and WhatsApp with the message ready')
+        check(pg.evaluate('window.sentEvents') == 0, f'{how}: the form is not told that the enquiry was taken')
         pg.click('#mail-instead')
         check(len(mailtos) == opened + 1 and pg.get_attribute(SUBMIT, 'aria-disabled') is None, f'{how}: one click opens the e-mail app; the form can be sent again')
         configure(MIN_SECONDS='1', answer='ok')
     pg.unroute(ENDPOINT)
+
+    # not taken while the guest is elsewhere: the focus stays where the guest put it, and moves on only from the button
+    # or from nowhere (Safari leaves no focus on a clicked button)
+    waiting = []
+
+    def hold(route):  # the enquiry waits here until the test lets it fail
+        if route.request.method == 'POST':
+            waiting.append(route)
+        else:
+            route.continue_()
+
+    for where, move, focus in (('in the note', lambda: pg.focus('#f-message'), 'f-message'),
+                               ('nowhere', lambda: pg.evaluate('document.activeElement.blur()'), 'mail-instead')):
+        waiting.clear()
+        pg.route(ENDPOINT, hold)
+        open_form('/enquire/?destination=lech')
+        pg.click(SUBMIT)
+        for _ in range(200):
+            if waiting:
+                break
+            pg.wait_for_timeout(50)
+        move()
+        for r in waiting:
+            r.abort()
+        pg.wait_for_selector('#mail-fallback:not([hidden])', timeout=10000)
+        check(waiting and status_line() == NOT_SENT and pg.evaluate('document.activeElement.id') == focus,
+              f'not taken while the focus is {where}: the focus is then on {focus}')
+        pg.unroute(ENDPOINT)
+
+    # not taken, with a note too long for an e-mail app: the page says so as well, and the copy box holds all of it
+    configure(answer='error:busy')
+    note = ('A long note about the trip. ' * 80).strip()
+    open_form('/enquire/?destination=lech', '#name=Ana&email=ana%40example.org&message=' + quote(note))
+    pg.click(SUBMIT)
+    pg.wait_for_selector('#mail-fallback:not([hidden])', timeout=10000)
+    mail = pg.get_attribute('#mail-instead', 'href') or ''
+    check(status_line() == NOT_SENT + ' ' + LONG and note in pg.input_value('#f-copy') and len(mail) <= 1800 and note not in unquote(mail),
+          f'a note too long for an e-mail app: not taken, the page says it was shortened there; the copy box holds it ({len(mail)} characters)')
+
+    # after a failure the guest changes the form: the copy box and both links follow, a link at the latest when clicked
+    open_form('/enquire/?destination=lech')
+    pg.click(SUBMIT)
+    pg.wait_for_selector('#mail-fallback:not([hidden])', timeout=10000)
+    pg.fill('#f-message', 'Two weeks in March')
+    pg.check('#d-zermatt')
+    copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
+    check(all('Two weeks in March' in x and 'Zermatt' in x for x in (copy, mail, wa)),
+          'after a failure, a note and a destination added: the copy box and both links carry them')
+    pg.eval_on_selector('#f-message', "el => { el.value = 'Set by an assistant'; }")  # no input event, as a script may do it
+    pg.evaluate("() => document.addEventListener('click', ev => { if (ev.target.closest('#wa-instead')) ev.preventDefault(); }, true)")
+    opened = len(mailtos)
+    pg.click('#mail-instead')
+    pg.click('#wa-instead')
+    check(len(mailtos) == opened + 1 and 'Set by an assistant' in unquote(mailtos[-1])
+          and 'Set by an assistant' in unquote(pg.get_attribute('#wa-instead', 'href')),
+          'a note changed by a script: each link is built again when it is clicked')
+    configure(answer='ok')
 
     # a Worker that never answers, in a browser without AbortController: the page stops waiting after 30 seconds, and the
     # answer that comes later changes nothing

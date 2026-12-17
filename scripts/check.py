@@ -19,8 +19,8 @@ and in CI on every pull request.
     names); every credit is in the Impressum.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
-    description attributes, in the schema.org data and in the script's texts; in every language in the texts
-    the form's Worker writes to guests), no reserva, no form of pagar/pagamento and
+    description attributes, in the schema.org data and in the script's texts; in every language in the
+    Worker's own texts (its answers)), no reserva, no form of pagar/pagamento and
     no comisión/comissão on the Spanish and Portuguese pages, no buchen/Buchung (compounds and
     buchbar, umbuchen included), reservieren, bezahlen/Zahlung, Kaution, Stornierung or Provision on
     the German pages; no regional brand line; German quotes
