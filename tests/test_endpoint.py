@@ -111,6 +111,7 @@ for lang in ('', 'de/'):
 
 # ---------------------------------------------------------------- the Worker, run by Node
 catalog_reads = []  # the Worker's requests for the catalog, with their query: ?fresh=… is a read past the caches
+fresh_fails = threading.Event()  # while it is set, a read past the caches gets a server error
 
 
 class Overlay(http.server.SimpleHTTPRequestHandler):
@@ -126,6 +127,9 @@ class Overlay(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/api/catalog.json'):
             catalog_reads.append(self.path)
+            if fresh_fails.is_set() and self.path.startswith('/api/catalog.json?fresh='):
+                self.send_error(500)
+                return
         super().do_GET()
 
     def translate_path(self, path):
@@ -269,33 +273,49 @@ house = coll['houses'][0]['name']
 status, _, _ = call('POST', {**example, 'stays': [{'stay': coll['slug'], 'house': house}, {'stay': plain_stay['slug']}]})
 check(status == 200, 'a house with its stay, and a stay alone, are taken')
 
-# a stay published after the Worker read the catalog: its copy holds until it is more than a minute old; then a value
-# it does not know has the catalog read again past both caches (?fresh=), at most once a minute. The clock of
-# tests/worker_host.mjs moves on instead of the test waiting.
+# a stay published after the Worker read the catalog, even a copy read a second ago (Cloudflare's cache may hand it an
+# older one): a value the copy does not know has the catalog read again past both caches (?fresh=), at most once a
+# minute, a failed read included. The clock of tests/worker_host.mjs moves on instead of the test waiting.
 served = os.path.join(VARIANT, 'api', 'catalog.json')
 newcomer = {**plain_stay, 'slug': 'just-published', 'name': 'Just Published'}
 just = {**example, 'stays': [{'stay': 'just-published'}]}
 nowhere = {**example, 'stays': [{'stay': 'nowhere'}]}
-configure(advance=61)
-call('POST', nowhere)  # the Worker's copy of the catalog is a new one after this
+
+
+def refused(answer):
+    return answer[0] == 400 and json.loads(answer[2])['error'] == 'invalid_field:stays'
+
+
+configure(advance=301)  # past the copy's five minutes and past the last read beyond the caches
+reads = len(catalog_reads)
+status, _, _ = call('POST', example)
+check(status == 200 and catalog_reads[reads:] == ['/api/catalog.json'], f'after five minutes the Worker reads the catalog anew ({catalog_reads[reads:]})')
 with open(served, 'w', encoding='utf-8', newline='\n') as f:
     f.write(json.dumps({**cat, 'stays': cat['stays'] + [newcomer]}, ensure_ascii=False, indent=1) + '\n')
 reads = len(catalog_reads)
-status, _, text = call('POST', just)
-check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads,
-      'a stay published after the Worker read the catalog: refused while its copy is less than a minute old, which it keeps')
-configure(advance=61)
-status, _, text = call('POST', just)
+status, _, _ = call('POST', just)
 fresh = catalog_reads[reads:]
 check(status == 200 and len(fresh) == 1 and fresh[0].startswith('/api/catalog.json?fresh='),
-      f'a minute later the same enquiry has the catalog read again, past the caches, and the new stay is taken ({fresh})')
-status, _, text = call('POST', nowhere)
-check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads + 1,
-      'a stay the catalog does not list is still refused, and the catalog is not read again within the minute')
+      f'a stay published after the Worker read the catalog a second ago: it reads it again past the caches and takes the stay at once ({fresh})')
+check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 1,
+      'a stay the catalog does not list is refused, and the catalog is not read again within the minute')
 configure(advance=61)
-status, _, text = call('POST', nowhere)
-check(status == 400 and json.loads(text)['error'] == 'invalid_field:stays' and len(catalog_reads) == reads + 2
-      and catalog_reads[-1].startswith('/api/catalog.json?fresh='), 'a minute on, the catalog is read once more, and that stay is still refused')
+check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 2 and catalog_reads[-1].startswith('/api/catalog.json?fresh='),
+      'a minute on, the catalog is read once more, and that stay is still refused')
+fresh_fails.set()
+configure(advance=61)
+first, second = call('POST', nowhere), call('POST', nowhere)
+check(refused(first) and refused(second) and len(catalog_reads) == reads + 3 and catalog_reads[-1].startswith('/api/catalog.json?fresh='),
+      'the site fails the read past the caches: the Worker decides with its own copy, and does not try again within the minute')
+configure(advance=61)
+check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 4 and catalog_reads[-1].startswith('/api/catalog.json?fresh='),
+      'a minute on, it tries once more')
+fresh_fails.clear()
+asked = relayed()['catalog']
+past = [r for r in asked if r['query'].startswith('?fresh=')]
+usual = [r for r in asked if not r['query']]
+check(past and usual and all(r['cf'] is None for r in past) and all(r['cf'] == {'cacheTtl': 300, 'cacheEverything': True} for r in usual),
+      f'the usual reads ask Cloudflare to keep the catalog five minutes; a read past the caches asks for nothing ({len(usual)} usual, {len(past)} past)')
 with open(served, 'w', encoding='utf-8', newline='\n') as f:
     f.write(out['api/catalog.json'])
 
@@ -513,8 +533,9 @@ with sync_playwright() as pw:
         configure(MIN_SECONDS='1', answer='ok')
     pg.unroute(ENDPOINT)
 
-    # not taken while the guest is elsewhere: the focus stays where the guest put it, and moves on only from the button
-    # or from nowhere (Safari leaves no focus on a clicked button)
+    # not taken while the guest is elsewhere: the focus stays where the guest put it, and moves on only from where the
+    # enquiry was sent (the button, or a field Enter was pressed in) or from nowhere (Safari leaves no focus on a
+    # clicked button)
     waiting = []
 
     def hold(route):  # the enquiry waits here until the test lets it fail
@@ -523,12 +544,17 @@ with sync_playwright() as pw:
         else:
             route.continue_()
 
-    for where, move, focus in (('in the note', lambda: pg.focus('#f-message'), 'f-message'),
-                               ('nowhere', lambda: pg.evaluate('document.activeElement.blur()'), 'mail-instead')):
+    def by_enter():
+        pg.focus('#f-name')
+        pg.keyboard.press('Enter')
+
+    for where, start, move, focus in (('in the note', lambda: pg.click(SUBMIT), lambda: pg.focus('#f-message'), 'f-message'),
+                                      ('nowhere', lambda: pg.click(SUBMIT), lambda: pg.evaluate('document.activeElement.blur()'), 'mail-instead'),
+                                      ('still in the name field, sent there with Enter', by_enter, lambda: None, 'mail-instead')):
         waiting.clear()
         pg.route(ENDPOINT, hold)
         open_form('/enquire/?destination=lech')
-        pg.click(SUBMIT)
+        start()
         for _ in range(200):
             if waiting:
                 break
@@ -551,11 +577,16 @@ with sync_playwright() as pw:
     check(status_line() == NOT_SENT + ' ' + LONG and note in pg.input_value('#f-copy') and len(mail) <= 1800 and note not in unquote(mail),
           f'a note too long for an e-mail app: not taken, the page says it was shortened there; the copy box holds it ({len(mail)} characters)')
 
-    # after a failure the guest changes the form: the copy box and both links follow, a link at the latest when clicked
+    # after a failure the guest changes the form: the copy box and both links follow, a link at the latest when clicked;
+    # the status line says when the note becomes too long for an e-mail app, and stops saying it when it is short again
     open_form('/enquire/?destination=lech')
     pg.click(SUBMIT)
     pg.wait_for_selector('#mail-fallback:not([hidden])', timeout=10000)
+    pg.fill('#f-message', note)
+    grown = status_line()
     pg.fill('#f-message', 'Two weeks in March')
+    check(grown == NOT_SENT + ' ' + LONG and status_line() == NOT_SENT,
+          'after a failure, a note made too long for an e-mail app: the page says so, and no more once the note is short again')
     pg.check('#d-zermatt')
     copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
     check(all('Two weeks in March' in x and 'Zermatt' in x for x in (copy, mail, wa)),

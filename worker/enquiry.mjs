@@ -13,9 +13,8 @@
    - the form's own checks, for "source": "web" only: the field people leave empty ("hp") and the seconds the page was
      open ("t", more than MIN_SECONDS). A browser cannot fake its origin; a script can, so the limits are the real guard;
    - destinations, stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json),
-     read at most every five minutes; a value that copy does not know has the catalog read again past both caches,
-     once the copy is more than a minute old and at most once a minute, so a stay just published is mostly taken at
-     once, and at the latest about six minutes later.
+     read at most every five minutes; a value that copy does not know has the catalog read again past both caches, at
+     most once a minute, so a stay just published is taken at once, or at the latest about a minute later.
 
    The answer is the spreadsheet's, with an HTTP status for it: ok 200; busy 503; forbidden and server_error 502;
    any other error 400. The Worker's own: too_many 429; no usable answer from the spreadsheet 502 ("unavailable").
@@ -132,10 +131,10 @@ function offCatalog(q, catalog) {  // the first key with a value the catalog doe
 
 async function checkCatalog(input, env) {  // the first key with a value the catalog does not list, or ''
   const wrong = offCatalog(input, await readCatalog(env));
-  /* the copy here, and Cloudflare's, may be minutes older than the site: a value it does not know has the catalog
-     read once more past both caches, once that copy is more than a minute old and at most once a minute */
+  /* the copy here, and Cloudflare's, may be minutes older than the site, even when it was read just now: a value it
+     does not know has the catalog read once more past both caches, at most once a minute, a failed read included */
   const now = Date.now();
-  if (!wrong || !cached || now - cached.at <= 60000 || now - freshAt <= 60000) return wrong;
+  if (!wrong || now - freshAt <= 60000) return wrong;
   freshAt = now;
   const data = await loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`);
   return data ? offCatalog(input, data) : wrong;

@@ -7,10 +7,11 @@
      node tests/worker_host.mjs <site origin>     prints the port, then serves until stdin closes
 
    Besides /enquiry: GET /__relayed gives what reached the stand-in (relay_key, Content-Type and body of each POST; the
-   method of each follow-up request); POST /__env changes the configuration: limit (requests allowed before 429; resets
-   the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok", "error:<code>",
-   "html" (a page, not JSON) or "down" (the connection drops), and advance, seconds the clock (Date.now) moves on, so
-   the Worker's copy of the catalog grows old without a wait. */
+   method of each follow-up request) and the Worker's reads of the catalog, each with its query and the cf options it
+   asked Cloudflare's cache for, which Node ignores. POST /__env changes the configuration: limit (requests allowed
+   before 429; resets the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok",
+   "error:<code>", "html" (a page, not JSON) or "down" (the connection drops), and advance, seconds the clock
+   (Date.now) moves on, so the Worker's copy of the catalog grows old without a wait. */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
 
@@ -21,7 +22,7 @@ Date.now = () => realNow() + ahead;
 const site = process.argv[2];
 const KEY = 'test-relay-key-0123456789abcdef0123456789abcdef';
 const state = { limit: 1000, count: 0, answer: 'ok', next: 1 };
-const relayed = { posts: [], followed: [] };
+const relayed = { posts: [], followed: [], catalog: [] };
 const env = {
   SITE: site,
   MIN_SECONDS: '1',
@@ -75,6 +76,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {  // the web app's address leads to the stand-in
   const u = new URL(input instanceof Request ? input.url : String(input));
   if (u.hostname === 'script.google.com') return realFetch(`http://127.0.0.1:${script.address().port}${u.pathname}${u.search}`, init);
+  if (u.pathname === '/api/catalog.json') relayed.catalog.push({ query: u.search, cf: (init && init.cf) || null });
   return realFetch(input, init);
 };
 

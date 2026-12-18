@@ -81,15 +81,18 @@ The first steps are done in a terminal, in this repository, with our Cloudflare 
      `"source": "agent"`, as above.
    - `npx wrangler@4 tail` shows the Worker's error names while you test, never what was sent.
 
-   In the row of the test, `ack_sent` must read `sent`: the confirmation of receipt went to your address. `dry_run`
-   means the spreadsheet's DRY_RUN is still on, and the confirmation went to NOTIFY_EMAIL instead. `repeat` means
-   this address already had a confirmation in the last 24 hours: test again with another address of yours.
+   In the row of the test, `ack_sent` reads `sent` when the confirmation of receipt went to your address. `dry_run`
+   means the spreadsheet's DRY_RUN is still on, and the confirmation went to NOTIFY_EMAIL instead (see step 7).
+   `repeat` means this address already had a confirmation in the last 24 hours: test again with another address of
+   yours.
 
    Afterwards delete the test row, or put TEST in its notes.
-7. **Switch the site over, in one pull request.** First, the spreadsheet's DRY_RUN must be `false` (Research README,
-   "Salida en vivo"), and the test of step 6 must read `sent`. While DRY_RUN is on, every confirmation of receipt
-   goes to NOTIFY_EMAIL, not to the guest, and the privacy policy's 3.4 ("We then send you a short confirmation of
-   receipt by email") is not true.
+7. **Switch the site over, in one pull request.** The privacy policy's 3.4 then says "We then send you a short
+   confirmation of receipt by email". That is true only once the spreadsheet's DRY_RUN is `false` and the test of
+   step 6 reads `sent`: while DRY_RUN is on, every confirmation goes to NOTIFY_EMAIL, not to the guest. The Research
+   README ("Salida en vivo") has the opposite order: this pull request is its step 1, and DRY_RUN = `false` its last
+   step. Settle the order before this step, so that both documents say the same: either DRY_RUN goes to `false`
+   first, or this pull request leaves that sentence out of 3.4 until it does.
    - `content/site.json`: `"endpoint": "https://api.everflowexperience.com/enquiry"`, and a new `datenschutz_stand`
      (en and de). The privacy policy changes with the endpoint:
      - 3.1: Cloudflare runs the service;
@@ -128,8 +131,8 @@ Set `"endpoint"` back to `""` with a new `datenschutz_stand`. The form opens the
 - **An agent's checks.** An agent's enquiry skips the form's checks.
 - **The catalog.** Destinations, types of stay, stays, houses and activities must be ones the catalog lists
   (`invalid_field:<key>`). The Worker keeps a copy for five minutes. A value that copy does not know has it read the
-  catalog again past all caches, once the copy is more than a minute old and at most once a minute: a stay just
-  published is mostly taken at once, and at the latest about six minutes later.
+  catalog again past all caches, at most once a minute: a stay just published is taken at once, or at the latest
+  about a minute later.
 - **Everything else** is checked by the spreadsheet: required fields, lengths, dates, numbers. It also keeps the
   daily limits.
 
