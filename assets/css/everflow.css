@@ -27,7 +27,8 @@
 
 /* ---------- base ---------- */
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:calc(var(--header-h) + 1rem);scroll-padding-bottom:8rem}  /* the keyboard's focus stays clear of the list's notice */
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:calc(var(--header-h) + 1rem)}
+html.is-telling{scroll-padding-bottom:8rem}  /* only while the list's notice shows: the keyboard's focus stays clear of it */
 body{margin:0;background:var(--cream);color:var(--ink-2);font:400 var(--step-0)/1.65 var(--sans);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
 img,video{display:block;max-width:100%;height:auto}
 [hidden]{display:none !important}

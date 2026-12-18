@@ -39,7 +39,8 @@
       set(false);
       if (inside) toggle.focus();  // never pulls the focus out of a form field
     });
-    $$('#site-nav a').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
+    // a link chosen closes the menu: on the enquiry page the list's link only jumps to Where to stay, which it would cover
+    $$('#site-nav a, [data-list-link]').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
   }
 
   /* ---------- the language menu: a <details>; it also closes on Escape, on a click elsewhere and when the focus
@@ -206,8 +207,14 @@
     Object.keys(vars || {}).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
     notice.textContent = s;
     notice.classList.add('is-shown');
+    document.documentElement.classList.add('is-telling');  // meanwhile the keyboard's focus is kept clear of it (CSS)
     window.clearTimeout(noticeHiding);
-    noticeHiding = window.setTimeout(function () { notice.classList.remove('is-shown'); }, Math.max(5000, s.length * 90));
+    noticeHiding = window.setTimeout(function () {
+      notice.classList.remove('is-shown');
+      document.documentElement.classList.remove('is-telling');
+      // once it has faded, its text goes too: a screen reader must not come across it later, no longer true
+      noticeHiding = window.setTimeout(function () { notice.textContent = ''; }, 300);
+    }, Math.max(5000, s.length * 90));
   }
 
   /* the buttons on the stays and the count in the header. A button's label says what it does now ("Add to my enquiry",
@@ -378,7 +385,14 @@
     function entries(x) {  // the entries this page wrote into its history entry
       return Array.isArray(x) ? x.filter(function (k) { return k && typeof k.stay === 'string' && (k.house === undefined || typeof k.house === 'string'); }) : null;
     }
-    var linked = entries(past.link) || chosen('stay').concat(chosen('house')).map(entryOf);  // the list never unticks these
+    function picks() {  // what the form asks for: a whole stay, or the houses ticked in it
+      var narrowed = chosen('house').map(function (h) { return h.getAttribute('data-stay'); });
+      return chosen('stay').filter(function (s) { return narrowed.indexOf(s.value) < 0; }).concat(chosen('house')).map(entryOf);
+    }
+    /* what the link brought, which the list never unticks: from this page's history entry, or else from the address,
+       less the list's own stays, which an address can carry too (a language link, a reload of a page without a note) */
+    var known = readList();
+    var linked = entries(past.link) || picks().filter(function (k) { return !has(known, k); });
     var applied = (entries(past.list) || []).filter(boxOf);  // what the list has ticked here
     var gone = [];  // what the list has unticked: restoring the form after Back, the browser may tick it again
     var listNote = $('[data-list-note]', form);
@@ -429,20 +443,31 @@
     syncList();
     function keepList(box) {  // a stay ticked or unticked by the visitor goes into the list or out of it, while there is one
       var k = entryOf(box), items = readList(), next;
+      function mine(x) { return box.name === 'house' ? !sameStay(x, k) : x.stay !== k.stay; }  // a collection takes its houses along
       gone = gone.filter(function (x) { return !sameStay(x, k); });  // the visitor's own choice now
+      if (!box.checked) linked = linked.filter(mine);  // unticked by the visitor: no longer what the link asks for either
       if (!items.length) return;  // the form alone keeps nothing
       if (box.checked) {
         if (has(items, k)) return;
         next = items.filter(function (x) { return x.stay !== k.stay || !x.house === !k.house; });  // a house takes its collection's place
-        if (next.length >= LIST_MAX) { tellList('full'); return; }  // ticked here all the same: the list holds six
+        if (next.length >= LIST_MAX) {  // the list holds six, as one enquiry does: the box is refused, as the button is
+          box.checked = false;
+          tellList('full');
+          return;
+        }
         next.push(k);
-      } else {  // a collection let go takes its houses with it
-        next = items.filter(function (x) { return box.name === 'house' ? !sameStay(x, k) : x.stay !== k.stay; });
+      } else {
+        next = items.filter(mine);
+        if (next.length === items.length) return;  // it was not in the list: the list, and its day, stay as they were
+        var s = box.name === 'house' ? stayOf(box) : null;
+        if (s && s.checked && !has(next, { stay: s.value }) && !houses.some(function (h) { return h.checked && h.getAttribute('data-stay') === s.value; })) {
+          next.push({ stay: s.value });  // its last house unticked, the form asks for the whole collection: so does the list
+        }
       }
       if (writeList(next)) { applied = readList().filter(boxOf); showList(); note(); }
     }
     form.addEventListener('everflow:sent', function () {  // sent straight from this page: the list has done its work
-      if (writeList([])) { applied = []; gone = []; showList(); note(); }
+      if (writeList([])) { applied = []; gone = []; showList(); note(); write(true); }  // and the history entry forgets it
     });
     var yes = /^(1|true|yes)$/i;
     if (yes.test(params.get('advise') || '')) advise.checked = true;
@@ -467,25 +492,29 @@
        (the language menu follows) find the same choices; the history entry keeps where the stays came from */
     var langLinks = $$('.lang-list a').map(function (a) { return [a, a.getAttribute('href').split('?')[0]]; });
     var writing = null;
-    function write() {
+    function write(now) {  // a quarter of a second after the last change, or at once (true; an event passed in is not)
       window.clearTimeout(writing);
-      writing = window.setTimeout(function () {
-        var q = [];
-        ['destination', 'type', 'stay', 'interest'].forEach(function (k) { var v = values(k); if (v.length) q.push(k + '=' + v.join(',')); });
-        values('house').forEach(function (v) { q.push('house=' + encodeURIComponent(v)); });
-        if (advise.checked) q.push('advise=1');
-        if (iso.test(from.value)) q.push('date_from=' + from.value);
-        if (iso.test(to.value)) q.push('date_to=' + to.value);
-        if (flexible.checked) q.push('flexible=1');
-        ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) q.push(k + '=' + v); });
-        if (form.elements.reply.value === 'whatsapp') q.push('reply=whatsapp');
-        var s = q.length ? '?' + q.join('&') : '', state = { link: linked, list: applied };
-        if (location.search !== s || JSON.stringify(history.state) !== JSON.stringify(state)) {
-          try { history.replaceState(state, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
-        }
-        langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
-      }, 250);
+      if (now === true) put();
+      else writing = window.setTimeout(put, 250);
     }
+    function put() {
+      var q = [];
+      ['destination', 'type', 'stay', 'interest'].forEach(function (k) { var v = values(k); if (v.length) q.push(k + '=' + v.join(',')); });
+      values('house').forEach(function (v) { q.push('house=' + encodeURIComponent(v)); });
+      if (advise.checked) q.push('advise=1');
+      if (iso.test(from.value)) q.push('date_from=' + from.value);
+      if (iso.test(to.value)) q.push('date_to=' + to.value);
+      if (flexible.checked) q.push('flexible=1');
+      ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) q.push(k + '=' + v); });
+      if (form.elements.reply.value === 'whatsapp') q.push('reply=whatsapp');
+      var s = q.length ? '?' + q.join('&') : '', state = { link: linked, list: applied };
+      if (location.search !== s || JSON.stringify(history.state) !== JSON.stringify(state)) {
+        try { history.replaceState(state, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
+      }
+      langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
+    }
+    // a jump within the page (the header's list link, the skip link) opens a history entry of its own: it gets the note
+    window.addEventListener('hashchange', function () { write(true); });
 
     function ages() {  // the ages, once there are children
       var n = parseInt(field('children'), 10);

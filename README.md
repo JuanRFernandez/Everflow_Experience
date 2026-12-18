@@ -69,8 +69,8 @@ the sources, `_site/` is the build.
    Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
    the stay pages) and the way it takes, from the catalog to a filled-in form, `test_shortlist.py` the
    visitor's list ("Add to my enquiry": the buttons, the header count, the form filled in from the
-   list and back, six stays at most, the 30 days, what the browser stores); every page suite ends
-   with a sideways-scroll check at 320 to 1440 px.
+   list and back, six stays at most, the 30 days, what the browser stores, the notice, the phone's
+   menu, a touch screen); every page suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -193,10 +193,10 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   external request is the map tiles (OpenStreetMap), and only after the visitor clicks "Open the
   interactive map"; the map shown first is drawn from Natural Earth data and served from this repo. No cookies, no tracking, no cookie banner.
   The one thing the site keeps in the browser is the visitor's list ("Add to my enquiry", localStorage): only the
-  stays and the day of the last change, no identifier, at most six, deleted after 30 days without a change
-  (privacy policy 3.2). The enquiry form follows it while it exists and never starts one by itself; a stay that
-  is no longer on the site leaves it when the form opens. The enquiry page's history entry (history.state) notes
-  which ticks the link brought and which the list did, so a reload or Back keeps them apart.
+  stays and the day of the last change, no identifier, at most six (on the form as on the buttons), deleted after
+  30 days without a change (privacy policy 3.2). The enquiry form follows it while it exists and never starts one
+  by itself; a stay that is no longer on the site leaves it when the form opens. The enquiry page's history entry
+  (history.state) notes which ticks the link brought and which the list did, so a reload or Back keeps them apart.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's

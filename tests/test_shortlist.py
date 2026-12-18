@@ -1,6 +1,6 @@
 """Browser tests for the visitor's list ("Add to my enquiry"): the buttons on the stays, the count in the header, the
 enquiry page filled in from the list and back, the form following the list after Back and from another tab, the
-six-stay limit, the 30 days, and what the browser stores.
+six-stay limit, the 30 days, what the browser stores, and the notice, the phone's menu and a touch screen.
 python tests/test_shortlist.py <repo root>"""
 import functools
 import http.server
@@ -134,6 +134,31 @@ def checked_stays(pg):
 def note_of(pg):
     n = pg.locator('[data-list-note]')
     return '' if n.is_hidden() else n.inner_text()
+
+
+def still(pg):
+    """Wait for a smooth scroll to end: the page stays where it is for a third of a second."""
+    pg.wait_for_timeout(200)
+    last, same = None, 0
+    for _ in range(50):
+        y = pg.evaluate('scrollY')
+        same = same + 1 if y == last else 0
+        if same >= 3:
+            return True
+        last = y
+        pg.wait_for_timeout(100)
+    return False
+
+
+def in_view(pg, selector):
+    """The element is in the window below the sticky header, and nothing is drawn over it (an open menu, say)."""
+    return pg.evaluate("""s => {
+        const e = document.querySelector(s), r = e.getBoundingClientRect();
+        const h = document.querySelector('.site-header').getBoundingClientRect();
+        if (r.top < h.bottom - 0.5 || r.bottom > innerHeight) return false;
+        const at = document.elementFromPoint(r.left + Math.min(8, r.width / 2), r.top + r.height / 2);
+        return !!at && e.contains(at);
+    }""", selector)
 
 
 # ---- the built pages: every stay has its button, hidden until the script shows it
@@ -340,14 +365,23 @@ with sync_playwright() as pw:
     check(pg.input_value('#f-name') == 'Ana' and pg.url.endswith('#g-stay')
           and pg.locator('[data-list-link]').get_attribute('aria-current') == 'page',
           'on the enquiry page the header link leads to Where to stay and loses nothing typed')
+    check(still(pg) and until(pg, lambda: in_view(pg, '#g-stay > legend'), 2), 'Where to stay then shows below the header, its heading in view')
 
-    # ---- what the form does with a full list
+    # ---- what the form does with a full list: the seventh is refused there too, as on the buttons
     put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
     pg.goto(BASE + '/enquire/')
     pg.evaluate(f'document.getElementById("s-{SEVEN[6]["slug"]}").click()')
-    check(stays_of(pg) == as_set([{'stay': p['slug']} for p in SEVEN[:6]]) and pg.is_checked(f'#s-{SEVEN[6]["slug"]}'),
-          'a seventh stay ticked on the form: ticked there, the list keeps its six')
+    check(stays_of(pg) == as_set([{'stay': p['slug']} for p in SEVEN[:6]]) and not pg.is_checked(f'#s-{SEVEN[6]["slug"]}'),
+          'a seventh stay ticked on the form: refused there too, the list keeps its six')
     check(pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.', 'and the notice says why')
+
+    # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
+    put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
+    pg.goto(BASE + '/enquire/')
+    pg.click(house_label(pg, HOUSE))
+    check(stays_of(pg) == as_set([{'stay': COLL['slug']}, {'stay': HOTEL['slug']}]) and pg.is_checked(f'#s-{COLL["slug"]}')
+          and pg.inner_text('[data-list-count]') == '2' and note_of(pg) == 'From your list: 2 stays.',
+          'the last house of a collection unticked on the form: the collection, still ticked, is kept whole in the list')
 
     # ---- unticked on the form until the list is empty: then the form keeps nothing again
     put(pg, [{'stay': HOTEL['slug']}])
@@ -389,12 +423,59 @@ with sync_playwright() as pw:
     pg.click(f'label[for="s-{OTHER_HOTEL["slug"]}"]')
     check(stays_of(pg) == as_set([{'stay': WHOLE['slug']}]), 'unticking the link\'s stay leaves the list as it is')
 
+    # ---- a stay the list does not hold, unticked on the form: the list keeps even its day. That stay is then the
+    #      visitor's choice, no longer the link's: kept and removed elsewhere, it is unticked like any other
+    put(pg, [{'stay': WHOLE['slug']}], days_ago=3)
+    pg.goto(BASE + f'/enquire/?stay={OTHER_HOTEL["slug"]}')
+    before = stored(pg)
+    pg.click(f'label[for="s-{OTHER_HOTEL["slug"]}"]')
+    pg.wait_for_timeout(300)
+    check(stored(pg) == before, f'a stay the list does not hold, unticked on the form: the list keeps even its day ({stored(pg)})')
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{OTHER_HOTEL["slug"]}/')
+    other.locator(f'.page-head {keep(OTHER_HOTEL["slug"])}').click()
+    check(until(pg, lambda: pg.is_checked(f'#s-{OTHER_HOTEL["slug"]}')), 'kept in another tab, it is ticked again')
+    other.locator(f'.page-head {keep(OTHER_HOTEL["slug"])}').click()
+    check(until(pg, lambda: not pg.is_checked(f'#s-{OTHER_HOTEL["slug"]}')),
+          'removed there, it is unticked: the link no longer holds it once the visitor unticked it')
+    other.close()
+
+    # ---- the list's stays stay the list's on a page with no note of where they came from: another language (its
+    #      link carries them in its address), or a reload after a jump within the page
+    put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': WHOLE['slug']}, {'stay': HOTEL['slug']}])
+    pg.goto(BASE + '/enquire/')
+    until(pg, lambda: 'house=' in (pg.get_attribute('.lang-list a[hreflang="es"]', 'href') or ''))
+    pg.goto(BASE + pg.get_attribute('.lang-list a[hreflang="es"]', 'href'))
+    check(pg.is_checked(f'#s-{HOTEL["slug"]}') and pg.is_checked(f'#s-{WHOLE["slug"]}') and ticked_house(pg, HOUSE)
+          and note_of(pg) == 'De tu lista: 3 alojamientos.', f'in Spanish the same ticks, from the list ({note_of(pg)})')
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{COLL["slug"]}/')
+    other.locator(keep(COLL['slug'], HOUSE)).click()
+    check(until(pg, lambda: not ticked_house(pg, HOUSE) and not pg.is_checked(f'#s-{COLL["slug"]}')),
+          'there, a house removed elsewhere is unticked, and its collection with it')
+    other.goto(BASE + f'/stay/{WHOLE["slug"]}/')
+    other.locator(f'.page-head {keep(WHOLE["slug"])}').click()
+    check(until(pg, lambda: not pg.is_checked(f'#s-{WHOLE["slug"]}') and note_of(pg) == 'De tu lista: 1 alojamiento.'),
+          'and a stay removed elsewhere is unticked, as on the page it came from')
+    pg.click('[data-list-link]')
+    state = pg.evaluate('history.state')
+    check(pg.url.endswith('#g-stay') and isinstance(state, dict) and state.get('list') == [{'stay': HOTEL['slug']}],
+          f'the jump to Where to stay opens a history entry that carries the note ({state})')
+    pg.reload()
+    other.goto(BASE + f'/stay/{HOTEL["slug"]}/')
+    other.locator(f'.page-head {keep(HOTEL["slug"])}').click()
+    check(until(pg, lambda: not pg.is_checked(f'#s-{HOTEL["slug"]}')), 'after that jump and a reload, a stay removed elsewhere is unticked too')
+    other.close()
+
     # ---- sent straight from the page (the Worker, another pull request): the list has done its work
     put(pg, [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}])
     pg.goto(BASE + '/enquire/')
     pg.evaluate('document.getElementById("enquiry").dispatchEvent(new CustomEvent("everflow:sent"))')
     check(stored(pg) is None and pg.locator('[data-list-link]').is_hidden() and note_of(pg) == '',
           'after a direct send the list is emptied: no count, no note')
+    pg.reload()
+    check(until(pg, lambda: checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']])),
+          f'a reload after the send finds the stays just sent still ticked ({checked_stays(pg)})')
 
     # ---- 30 days without a change, and a day the clock cannot have meant
     put(pg, [{'stay': HOTEL['slug']}], days_ago=29)
@@ -445,7 +526,7 @@ with sync_playwright() as pw:
 
     # ---- Back to the enquiry page after the list changed on another page: the form follows it, whether the browser
     #      keeps the page as it was (back/forward cache) or builds it again and restores the boxes
-    def back_case(br, label):
+    def back_case(br, label, cache):
         c = br.new_context(viewport={'width': 1280, 'height': 900})
         c.add_init_script("window.addEventListener('pageshow', e => { window.__restored = e.persisted; });")
         p = c.new_page()
@@ -471,10 +552,11 @@ with sync_playwright() as pw:
         ok = until(p, follows, 5)
         restored = p.evaluate('window.__restored === true')
         how = 'kept as it was' if restored else 'built again'
+        check(restored is cache, f'{label}, Back: the page is {how}, as this browser does it')
         check(ok,
               f'{label}, Back ({how}): the form ticks what was added and unticks what was removed ({checked_stays(p)})')
         check(note_of(p) == 'From your list: 2 stays.' and p.inner_text('[data-list-count]') == '2', f'{label}, Back: the note and the header agree')
-        check(p.input_value('#f-name') == 'Ana' if restored else True, f'{label}, Back: what was typed is still there')
+        check(p.input_value('#f-name') == 'Ana', f'{label}, Back ({how}): what was typed is still there')
         p.click(f'label[for="s-{HOTEL["slug"]}"]')
         check(stays_of(p) == as_set([{'stay': OTHER_HOTEL['slug']}]), f'{label}, Back: the next change on the form keeps what changed elsewhere')
         p.reload()
@@ -483,10 +565,70 @@ with sync_playwright() as pw:
         check(not errs, f'{label}: no script error ({errs[:1]})')
         c.close()
 
-    back_case(browser, 'Playwright browser')
-    cached = pw.chromium.launch(channel=channel, headless=True, ignore_default_args=['--disable-back-forward-cache'])
-    back_case(cached, 'browser with the back/forward cache')
+    back_case(browser, 'Playwright browser', False)  # Playwright turns the back/forward cache off
+    # with the cache on, as in a visitor's browser. The headless shell (BROWSER_CHANNEL="", as on GitHub) never keeps a
+    # page, whatever the switch: there the full Chromium build stands in, which `playwright install chromium` brings too
+    cached = pw.chromium.launch(channel=channel or 'chromium', headless=True, ignore_default_args=['--disable-back-forward-cache'])
+    back_case(cached, 'browser with the back/forward cache', True)
     cached.close()
+
+    # ---- the notice: shown at least five seconds, then gone, its text too, so that a screen reader does not come
+    #      across it later; while it shows, the keyboard's focus stops clear of it, and only then
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 900})
+    pg = ctx.new_page()
+    pg.goto(BASE + '/stay/')
+
+    def bottom():
+        return pg.evaluate('getComputedStyle(document.documentElement).scrollPaddingBottom')
+
+    def telling():
+        return pg.evaluate('[document.querySelector(".list-toast").classList.contains("is-shown"), document.documentElement.classList.contains("is-telling")]')
+    check(bottom() == 'auto', f'no notice: nothing is kept clear at the bottom, Page Down moves a whole window ({bottom()})')
+    pg.locator(keep(HOTEL['slug'])).first.click()
+    said = pg.locator('[data-list-status]').text_content()
+    check(telling() == [True, True] and bottom() == '128px', f'while the notice shows, the focus stops 8rem above the bottom ({bottom()})')
+    pg.wait_for_timeout(max(5000, len(said) * 90) - 1000)  # a second of slack for a slow machine
+    check(telling() == [True, True], f'just before {max(5, len(said) * 0.09):.1f} seconds the notice still shows')
+    check(until(pg, lambda: telling() == [False, False] and pg.locator('[data-list-status]').text_content() == '' and bottom() == 'auto', 2),
+          f'then it goes, and its text with it ({pg.locator("[data-list-status]").text_content()!r}); the bottom is free again')
+    pg.emulate_media(media='print')
+    check(pg.locator('.list-toast').evaluate('t => getComputedStyle(t).display') == 'none', 'printed, the page leaves the notice out')
+    pg.emulate_media(media='screen', forced_colors='active')
+    pg.locator(keep(HOTEL['slug'])).first.click()
+    edge = pg.locator('.list-toast').evaluate('t => { const s = getComputedStyle(t); return [s.borderTopStyle, s.borderTopWidth, s.borderTopColor]; }')
+    check(edge[:2] == ['solid', '1px'] and edge[2] not in ('transparent', 'rgba(0, 0, 0, 0)'),
+          f'in forced colours (high contrast) the notice keeps a visible border ({edge})')
+    ctx.close()
+
+    # ---- a touch screen keeps the hover after a tap: a stay just let go must not look kept
+    ctx = browser.new_context(viewport={'width': 390, 'height': 800}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    pg = ctx.new_page()
+    pg.goto(BASE + '/stay/')
+    tapped = pg.locator(keep(HOTEL['slug'])).first
+    tapped.scroll_into_view_if_needed()
+    tapped.tap()
+    tapped.tap()
+    def look():
+        return tapped.evaluate('b => [b.matches(":hover"), getComputedStyle(b).backgroundColor]')
+    pg.wait_for_timeout(400)  # past the colour's transition
+    check(until(pg, lambda: look() == [True, 'rgba(0, 0, 0, 0)'], 2) and not is_kept(tapped),
+          f'touch screen, tapped twice: the button, still "hovered", looks as before, not kept ({look()})')
+    ctx.close()
+
+    # ---- on a phone the list's link closes the menu: on the enquiry page it only jumps to Where to stay, which the
+    #      open menu would cover
+    ctx = browser.new_context(viewport={'width': 390, 'height': 800}, device_scale_factor=2)
+    pg = ctx.new_page()
+    pg.goto(BASE + '/stay/')
+    put(pg, [{'stay': HOTEL['slug']}])
+    pg.goto(BASE + '/enquire/')
+    pg.click('.menu-toggle')
+    check(pg.get_attribute('.menu-toggle', 'aria-expanded') == 'true', '390 px: the menu opens')
+    pg.click('[data-list-link]')
+    check(pg.get_attribute('.menu-toggle', 'aria-expanded') == 'false' and pg.locator('.site-header.is-open').count() == 0
+          and pg.url.endswith('#g-stay'), "390 px, menu open: the list's link closes the menu and leads to Where to stay")
+    check(still(pg) and until(pg, lambda: in_view(pg, '#g-stay > legend'), 2), '390 px: Where to stay shows below the header, nothing over it')
+    ctx.close()
 
     # ---- on a phone the count stays in view beside the menu, and nothing overflows
     for width in (320, 390):
