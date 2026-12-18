@@ -498,6 +498,9 @@
         });
       }
       if (places) dests.forEach(function (d) { d.checked = places.indexOf(d.value) >= 0; });
+      /* what the link brought and the form no longer shows is no longer the link's, in the history entry too: a stay
+         ticked again while the enquiry was on its way, taken without room in a full list, was not sent */
+      linked = linked.filter(function (k) { var b = boxOf(k); return b && b.checked; });
       var kept = readList(), rest = kept.filter(function (k) {  // a whole collection sent covers its houses, and the other way
         return !went.some(function (x) { return x.stay === k.stay && (!x.house || !k.house || x.house === k.house); });
       });

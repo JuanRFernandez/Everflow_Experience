@@ -425,6 +425,30 @@ with sync_playwright() as pw:
     until(pg, lambda: ticked_house(pg, second))
     refused_again(second, HOUSE, 'after a second reload')
 
+    # ---- a full list and a link to one house, or to two houses of one collection: the house the link brought, unticked
+    #      and ticked again, comes back without the list, as the link's stay does; after a reload too
+    def house_again(names, when):
+        """The link's first house unticked and ticked again: back, with no notice; the list keeps its six and its day."""
+        what = (f"a full list and a link to {' and '.join(names)}: the link's house unticked and ticked again comes back "
+                f'without the list ({when})')
+        if not ticked_house(pg, HOUSE):  # not even there to begin with: its list of houses is closed, nothing to click
+            check(False, what + ': the house is not ticked to begin with')
+            return
+        pg.click(house_label(pg, HOUSE))
+        gone = not ticked_house(pg, HOUSE) and until(pg, lambda: 'house=' + quote(HOUSE) not in pg.url)
+        pg.click(house_label(pg, HOUSE))
+        check(gone and ticked_house(pg, HOUSE) and stored(pg) == before and pg.inner_text('[data-list-status]') == ''
+              and until(pg, lambda: 'house=' + quote(HOUSE) in pg.url), what)  # the history entry written
+
+    for names in ([HOUSE], [HOUSE, second]):
+        put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
+        before = stored(pg)
+        pg.goto(BASE + '/enquire/?' + '&'.join('house=' + quote(n) for n in names))
+        house_again(names, 'as the page opens')
+        pg.reload()
+        until(pg, lambda: ticked_house(pg, HOUSE))
+        house_again(names, 'after a reload')
+
     # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
     put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
     pg.goto(BASE + '/enquire/')
@@ -657,6 +681,31 @@ with sync_playwright() as pw:
     check(ticked and until(pg, lambda: not pg.is_checked(f'#s-{WHOLE["slug"]}')) and stored(pg) is None,
           'kept in the list later and the page loaded again: the list ticks it, and unticks it when it leaves the list')
     other.close()
+    pg.evaluate(f'localStorage.removeItem("{KEY}")')
+
+    # ---- a full list and a link to a seventh stay, unticked so that six could be sent, then ticked again while the
+    #      enquiry was on its way (as the link's, without room): not sent, so the form sent unticks it, and the history
+    #      entry no longer holds it as the link's. After a reload with the list full, it needs room like any other
+    put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
+    pg.goto(BASE + f'/enquire/?stay={SEVEN[6]["slug"]}')
+    pg.click(f'label[for="s-{SEVEN[6]["slug"]}"]')
+    posted = {'stays': [{'stay': s} for s in checked_stays(pg)],  # what the form sends, as it is sent
+              'destinations': pg.evaluate('[...document.querySelectorAll("input[name=destination]:checked")].map(d => d.value)')}
+    pg.click(f'label[for="s-{SEVEN[6]["slug"]}"]')
+    taken = pg.is_checked(seventh) and until(pg, lambda: pg.evaluate('history.state && history.state.link') == [{'stay': SEVEN[6]['slug']}])
+    sent_now(posted)
+    check(taken and not pg.is_checked(seventh) and pg.evaluate('history.state.link') == [] and stored(pg) is None
+          and SEVEN[6]['slug'] not in pg.url,
+          "a link's stay ticked again while the enquiry was on its way, and not sent: the form sent unticks it, and the "
+          "history entry no longer holds it as the link's")
+    put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
+    before = stored(pg)
+    pg.reload()
+    until(pg, lambda: note_of(pg) == 'From your list: 6 stays.')
+    pg.evaluate(f'document.getElementById("s-{SEVEN[6]["slug"]}").click()')
+    check(not pg.is_checked(seventh) and stored(pg) == before
+          and pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.',
+          'after a reload, with the list full again, it needs room like any other stay: refused')
     pg.evaluate(f'localStorage.removeItem("{KEY}")')
 
     # ---- 30 days without a change, and a day the clock cannot have meant
