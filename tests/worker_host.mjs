@@ -10,8 +10,10 @@
    method of each follow-up request) and the Worker's reads of the catalog, each with its query and the cf options it
    asked Cloudflare's cache for, which Node ignores. POST /__env changes the configuration: limit (requests allowed
    before 429; resets the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok",
-   "error:<code>", "html" (a page, not JSON) or "down" (the connection drops), and advance, seconds the clock
-   (Date.now) moves on, so the Worker's copy of the catalog grows old without a wait. */
+   "error:<code>", "html" (a page, not JSON) or "down" (the connection drops), delay, milliseconds the stand-in waits
+   before it answers, advance, seconds the clock (Date.now) moves on (back, when negative), so the Worker's copy of
+   the catalog grows old without a wait, and jump, seconds the clock moves on while the Worker reads the catalog
+   next, as if that read took so long. */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
 
@@ -21,7 +23,7 @@ Date.now = () => realNow() + ahead;
 
 const site = process.argv[2];
 const KEY = 'test-relay-key-0123456789abcdef0123456789abcdef';
-const state = { limit: 1000, count: 0, answer: 'ok', next: 1 };
+const state = { limit: 1000, count: 0, answer: 'ok', next: 1, delay: 0, jump: 0 };
 const relayed = { posts: [], followed: [], catalog: [] };
 const env = {
   SITE: site,
@@ -44,6 +46,10 @@ const script = http.createServer(async (req, res) => {
   const raw = await bodyOf(req);
   if (u.pathname === '/macros/s/TEST/exec' && req.method === 'POST') {
     relayed.posts.push({ key: u.searchParams.get('relay_key'), type: req.headers['content-type'] || '', body: raw.toString('utf8') });
+    if (state.delay) {
+      await new Promise((done) => { setTimeout(done, state.delay); });
+      if (res.destroyed || req.socket.destroyed) return;  // the Worker has stopped waiting
+    }
     if (state.answer === 'down') { req.socket.destroy(); return; }
     let data;
     if (u.searchParams.get('relay_key') !== KEY) data = { ok: false, error: 'forbidden' };
@@ -76,7 +82,10 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {  // the web app's address leads to the stand-in
   const u = new URL(input instanceof Request ? input.url : String(input));
   if (u.hostname === 'script.google.com') return realFetch(`http://127.0.0.1:${script.address().port}${u.pathname}${u.search}`, init);
-  if (u.pathname === '/api/catalog.json') relayed.catalog.push({ query: u.search, cf: (init && init.cf) || null });
+  if (u.pathname === '/api/catalog.json') {
+    relayed.catalog.push({ query: u.search, cf: (init && init.cf) || null });
+    if (state.jump) { ahead += state.jump * 1000; state.jump = 0; }
+  }
   return realFetch(input, init);
 };
 
@@ -93,6 +102,8 @@ const server = http.createServer(async (req, res) => {
     if ('limit' in patch) { state.limit = patch.limit; state.count = 0; }
     if ('answer' in patch) state.answer = patch.answer;
     if ('advance' in patch) ahead += patch.advance * 1000;
+    if ('delay' in patch) state.delay = patch.delay;
+    if ('jump' in patch) state.jump = patch.jump;
     for (const k of ['MIN_SECONDS', 'EXEC_URL', 'RELAY_KEY']) if (k in patch) env[k] = patch[k];
     res.writeHead(204);
     res.end();

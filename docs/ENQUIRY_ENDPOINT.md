@@ -84,15 +84,19 @@ The first steps are done in a terminal, in this repository, with our Cloudflare 
    In the row of the test, `ack_sent` reads `sent` when the confirmation of receipt went to your address. `dry_run`
    means the spreadsheet's DRY_RUN is still on, and the confirmation went to NOTIFY_EMAIL instead (see step 7).
    `repeat` means this address already had a confirmation in the last 24 hours: test again with another address of
-   yours.
+   yours. The other values: `capped`, the day's confirmations (MAX_ACKS_PER_DAY) are used up, and the spreadsheet
+   sends you an alert; `off`, no mail goes out at all: NOTIFY_EMAIL is empty or not an address of our domain, or the
+   web app does not run as an account of our domain; `failed`, the confirmation could not be sent, and the spreadsheet
+   sends you an alert; `pending`, the enquiry is stored and its confirmation not yet marked.
 
    Afterwards delete the test row, or put TEST in its notes.
 7. **Switch the site over, in one pull request.** The privacy policy's 3.4 then says "We then send you a short
-   confirmation of receipt by email". That is true only once the spreadsheet's DRY_RUN is `false` and the test of
-   step 6 reads `sent`: while DRY_RUN is on, every confirmation goes to NOTIFY_EMAIL, not to the guest. The Research
-   README ("Salida en vivo") has the opposite order: this pull request is its step 1, and DRY_RUN = `false` its last
-   step. Settle the order before this step, so that both documents say the same: either DRY_RUN goes to `false`
-   first, or this pull request leaves that sentence out of 3.4 until it does.
+   confirmation of receipt by email", and llms.txt and the catalog describe `agent.contact_email` as where our
+   confirmation goes. That is true only once the spreadsheet's DRY_RUN is `false` and the test of step 6 reads `sent`:
+   while DRY_RUN is on, every confirmation goes to NOTIFY_EMAIL, not to the guest. The Research README ("Salida en
+   vivo") has the opposite order: this pull request is its step 1, and DRY_RUN = `false` its last step. Settle the
+   order before this step, so that both documents say the same: either DRY_RUN goes to `false` first, or this pull
+   request leaves those sentences out until it does (`tests/test_endpoint.py` checks them, and changes with them).
    - `content/site.json`: `"endpoint": "https://api.everflowexperience.com/enquiry"`, and a new `datenschutz_stand`
      (en and de). The privacy policy changes with the endpoint:
      - 3.1: Cloudflare runs the service;
@@ -101,6 +105,9 @@ The first steps are done in a terminal, in this repository, with our Cloudflare 
      - 9: enquiries are deleted 12 months after the last contact.
    - `tests/test_enquiry.py` and `tests/test_agents.py` test the e-mail flow and assume the endpoint is off. The same
      pull request adapts them.
+   - Once the visitor's list ("Add to my enquiry") is in: so far only the texts without the endpoint say where the
+     list is kept (the enquiry page's `lead`, and 3.4). `lead_direct` (in ES, PT and DE too) and the endpoint's part
+     of 3.4 get that sentence as well, and `tests/test_shortlist.py`, which checks it, follows.
    - Then `python scripts/build.py`, `python scripts/check.py`, `python tests/run.py` and screenshots.
 
    From then on the buttons read "Send enquiry" and "Continue on WhatsApp". Only the enquiry pages may connect to
@@ -132,7 +139,9 @@ Set `"endpoint"` back to `""` with a new `datenschutz_stand`. The form opens the
 - **The catalog.** Destinations, types of stay, stays, houses and activities must be ones the catalog lists
   (`invalid_field:<key>`). The Worker keeps a copy for five minutes. A value that copy does not know has it read the
   catalog again past all caches, at most once a minute: a stay just published is taken at once, or at the latest
-  about a minute later.
+  about a minute later. A read of the catalog that takes more than two seconds counts as failed, and the copy
+  decides. An enquiry takes at most 27 seconds in the Worker, 25 of them waiting for the spreadsheet: the form waits
+  30.
 - **Everything else** is checked by the spreadsheet: required fields, lengths, dates, numbers. It also keeps the
   daily limits.
 

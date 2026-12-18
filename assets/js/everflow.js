@@ -515,7 +515,7 @@
     /* with data-endpoint the enquiry goes straight to our Worker (worker/enquiry.mjs) in the data contract v2, and the
        Worker passes it on to our enquiry spreadsheet; if it is not taken, for whatever reason, the e-mail app and
        WhatsApp are one click away, with the message ready */
-    var opened = Date.now(), sending = false, attempt = 0, sentFrom = null;
+    var opened = Date.now(), sending = false, attempt = 0, sentFrom = null, acted = false;
     var submit = $('button[type="submit"]', form), instead = $('#mail-instead'), waInstead = $('#wa-instead');
     function payload() {  // what was filled in, nothing more (llms.txt, "Send the enquiry directly")
       var data = { v: 2, source: 'web', lang: form.getAttribute('data-lang'), source_page: location.pathname,
@@ -540,30 +540,37 @@
       return data;
     }
     function notSent(cut) { return say('not_sent') + (cut ? ' ' + say('long') : ''); }
-    function failed() {  // not taken: the e-mail app and WhatsApp open with a new click; the message is ready to copy too
-      sending = false;
-      submit.removeAttribute('aria-disabled');
+    function refill() {  // the two links and the copy box hold the form as it is now
       var m = mailLink();
       if (instead) instead.href = m.href;
       if (waInstead) waInstead.href = waLink();
       if (copyBox) copyBox.value = m.full.join('\n');
+      return m;
+    }
+    function failed() {  // not taken: the e-mail app and WhatsApp open with a new click; the message is ready to copy too
+      sending = false;
+      submit.removeAttribute('aria-disabled');
+      var m = refill();
       if (fallback) fallback.hidden = false;
       status.textContent = notSent(m.cut);
-      // the focus moves on from where the enquiry was sent (the button, or a field Enter was pressed in) or from nowhere,
-      // never from where the guest has taken it meanwhile
+      /* the focus moves on to the e-mail link only if the guest has done nothing since sending it (it is still on the
+         button, in the field Enter was pressed in, or nowhere): never from where the guest has put it, or is typing */
       var at = document.activeElement;
-      if (instead && (!at || at === submit || at === document.body || at === sentFrom)) instead.focus();
+      if (instead && !acted && (!at || at === submit || at === document.body || at === sentFrom)) instead.focus();
     }
     if (endpoint) {  // after a failure the guest may still change the form: the two links, the copy box and the status follow
-      if (instead) instead.addEventListener('click', function () { instead.href = mailLink().href; });
-      if (waInstead) waInstead.addEventListener('click', function () { waInstead.href = waLink(); });
+      ['keydown', 'pointerdown', 'input', 'focusin'].forEach(function (type) {  // the guest acts while the enquiry is on its way
+        document.addEventListener(type, function () { if (sending) acted = true; }, true);
+      });
+      if (instead) instead.addEventListener('click', function () {  // as "Send by e-mail" does without the Worker
+        var m = refill();  // a note a script has changed, too: the e-mail and the copy box hold it
+        status.textContent = say('mail') + (m.cut ? ' ' + say('long') : '');  // whatever the line said meanwhile
+      });
+      if (waInstead) waInstead.addEventListener('click', function () { refill(); status.textContent = say('wa'); });
       ['input', 'change'].forEach(function (type) {
         form.addEventListener(type, function (ev) {
           if (!fallback || fallback.hidden || ev.target === copyBox) return;
-          var m = mailLink();
-          if (copyBox) copyBox.value = m.full.join('\n');
-          if (instead) instead.href = m.href;
-          if (waInstead) waInstead.href = waLink();
+          var m = refill();
           var was = status.textContent, now = notSent(m.cut);  // a note grown too long for an e-mail app, or short again
           if (now !== was && (was === notSent(false) || was === notSent(true))) status.textContent = now;
         });
@@ -575,12 +582,13 @@
       if (!valid(false)) return;
       if (!endpoint || !window.fetch) { byMail(); return; }
       sending = true;
+      acted = false;
       sentFrom = document.activeElement;  // the button, or the field the guest pressed Enter in
       submit.setAttribute('aria-disabled', 'true');
       status.textContent = say('sending');
       var mine = ++attempt;  // an answer that comes after the wait has ended is ignored: the guest has the e-mail app by then
       var stop = window.AbortController ? new AbortController() : null;
-      // the spreadsheet stores the enquiry and sends its mails before it answers; the Worker waits 25 seconds for it
+      // the spreadsheet stores the enquiry and sends its mails before it answers; the Worker waits at most 27 seconds in all
       var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 30000);
       fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
         credentials: 'omit', signal: stop ? stop.signal : undefined })

@@ -14,7 +14,8 @@
      open ("t", more than MIN_SECONDS). A browser cannot fake its origin; a script can, so the limits are the real guard;
    - destinations, stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json),
      read at most every five minutes; a value that copy does not know has the catalog read again past both caches, at
-     most once a minute, so a stay just published is taken at once, or at the latest about a minute later.
+     most once a minute, so a stay just published is taken at once, or at the latest about a minute later. A read of
+     the catalog that takes longer than two seconds counts as failed: the copy decides.
 
    The answer is the spreadsheet's, with an HTTP status for it: ok 200; busy 503; forbidden and server_error 502;
    any other error 400. The Worker's own: too_many 429; no usable answer from the spreadsheet 502 ("unavailable").
@@ -32,6 +33,8 @@ const VERSION = 2;
 const MAX_CHARS = 20000;          // the spreadsheet's limit on the body
 const MAX_BYTES = 4 * MAX_CHARS;  // the most those characters take in UTF-8: reading stops beyond it
 const WAIT = 25000;               // the spreadsheet stores the enquiry and sends its mails before it answers
+const BUDGET = 27000;             // the most an enquiry takes here, the catalog included: the form waits 30 seconds
+const READ_WAIT = 2000;           // a read of the catalog takes a fraction of that; one that hangs counts as failed
 // a web app's address: script.google.com/macros/s/…/exec, or …/a/macros/<domain>/s/…/exec for a Workspace account
 const EXEC = /^https:\/\/script\.google\.com\/(?:a\/macros\/[a-z0-9.-]+|macros)\/s\/[\w-]+\/exec$/;
 const ID = /^[A-Z][A-Z0-9-]{2,39}$/;                  // the spreadsheet's reference: ENQ-2026-0001
@@ -39,8 +42,12 @@ const CODE = /^[a-z_]{1,40}(?::[a-z_.]{1,60})?$/;     // its error codes: busy, 
 const STATUS = { busy: 503, forbidden: 502, server_error: 502, unavailable: 502, too_many: 429 };
 const LISTS = { destinations: 'destinations', stay_types: 'types', interests: 'interests' };  // key: the catalog's list
 
-let cached = null;  // the catalog, read at most every five minutes by each copy of the Worker
-let freshAt = 0;    // when this copy last read it past the caches
+/* what a copy of the Worker keeps between enquiries: plain values only. In a Worker one request never awaits a
+   promise another request has made; that can leave it without an answer */
+let cached = null;     // the catalog, read at most every five minutes by each copy of the Worker: {at, seq, data}
+let freshAt = 0;       // when this copy last started a read past the caches
+let freshOn = false;   // that read is on its way
+let reads = 0;         // the reads in the order they started: one that ends late never replaces a newer copy
 
 export default {
   async fetch(request, env) {
@@ -60,6 +67,7 @@ export default {
 };
 
 async function enquire(request, env) {
+  const until = Date.now() + BUDGET;
   if (env.LIMIT) {  // per address and Cloudflare location, approximate: enough to stop a flood
     const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
     if (!success) return fail('too_many');
@@ -87,7 +95,7 @@ async function enquire(request, env) {
   }
   const wrong = await checkCatalog(input, env);
   if (wrong) return fail(`invalid_field:${wrong}`);
-  return relay(raw, env);
+  return relay(raw, env, until);
 }
 
 async function readBody(request) {  // the bytes of the body, or null once they pass MAX_BYTES
@@ -131,30 +139,44 @@ function offCatalog(q, catalog) {  // the first key with a value the catalog doe
 
 async function checkCatalog(input, env) {  // the first key with a value the catalog does not list, or ''
   const wrong = offCatalog(input, await readCatalog(env));
+  if (!wrong) return wrong;
   /* the copy here, and Cloudflare's, may be minutes older than the site, even when it was read just now: a value it
-     does not know has the catalog read once more past both caches, at most once a minute, a failed read included */
+     does not know has the catalog read once more past both caches, at most once a minute, a failed read included.
+     An enquiry that comes while that read is on its way waits for the copy it brings, looking every 50 ms. */
   const now = Date.now();
-  if (!wrong || now - freshAt <= 60000) return wrong;
+  if (freshOn && Math.abs(now - freshAt) < READ_WAIT + 500) {  // a read that never ended (a request cancelled) is not waited for
+    for (let i = 0; freshOn && i < 50; i += 1) await pause(50);
+    return offCatalog(input, cached ? cached.data : null);
+  }
+  if (now >= freshAt && now - freshAt <= 60000) return wrong;  // a clock set back does not hold the next read off
   freshAt = now;
-  const data = await loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`);
-  return data ? offCatalog(input, data) : wrong;
+  freshOn = true;
+  try {
+    const data = await loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`);
+    return data ? offCatalog(input, data) : wrong;
+  } finally {
+    freshOn = false;
+  }
 }
 
+function pause(ms) { return new Promise((done) => { setTimeout(done, ms); }); }
+
 async function readCatalog(env) {
-  if (cached && Date.now() - cached.at < 5 * 60000) return cached.data;
+  const age = cached ? Date.now() - cached.at : -1;
+  if (age >= 0 && age < 5 * 60000) return cached.data;  // a copy dated ahead of the clock (set back) is read again
   const data = await loadCatalog(`${env.SITE}/api/catalog.json`, { cf: { cacheTtl: 300, cacheEverything: true } });
   return data || (cached ? cached.data : null);
 }
 
-async function loadCatalog(url, init) {  // the catalog, kept for the next enquiries; null when it cannot be read
-  const now = Date.now();
+async function loadCatalog(url, init) {  // the newest catalog read, kept for the next enquiries; null when it cannot be read
+  const at = Date.now(), seq = ++reads;
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(READ_WAIT) });
     if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json();
     if (!data || !Array.isArray(data.destinations) || !Array.isArray(data.stays)) throw new Error('not the catalog');
-    cached = { at: now, data };
-    return data;
+    if (!cached || seq > cached.seq) cached = { at, seq, data };  // a read that started earlier and ended later is older
+    return cached.data;
   } catch (err) {  // an enquiry is never lost to it: the spreadsheet checks the values on its own
     console.error('catalog unavailable:', String((err && err.message) || err).slice(0, 80));
     return null;
@@ -167,7 +189,7 @@ function ready(env) {  // both secrets are set, and the address is a web app's
   return typeof env.EXEC_URL === 'string' && EXEC.test(env.EXEC_URL) && typeof env.RELAY_KEY === 'string' && env.RELAY_KEY.length >= 32;
 }
 
-async function relay(raw, env) {  // the body as it came, as text; Apps Script answers through a redirect, followed as GET
+async function relay(raw, env, until) {  // the body as it came, as text; Apps Script answers through a redirect, followed as GET
   if (!ready(env)) {
     console.error('relay: EXEC_URL or RELAY_KEY is missing or wrong');
     return fail('unavailable');
@@ -177,7 +199,7 @@ async function relay(raw, env) {  // the body as it came, as text; Apps Script a
   let res;
   try {
     res = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: raw,
-      redirect: 'follow', signal: AbortSignal.timeout(WAIT) });
+      redirect: 'follow', signal: AbortSignal.timeout(Math.max(1000, Math.min(WAIT, until - Date.now()))) });
   } catch (err) {
     console.error('relay failed:', (err && err.name) || 'error');  // the name only: never the address, never the key
     return fail('unavailable');
