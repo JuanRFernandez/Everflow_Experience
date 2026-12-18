@@ -118,9 +118,9 @@ for lang in ('', 'de/'):
 catalog_reads = []  # the Worker's requests for the catalog, with their query: ?fresh=… is a read past the caches
 fresh_fails = threading.Event()  # while it is set, a read past the caches gets a server error
 # how the site answers the Worker's next reads of the catalog: 'usual', a body for the usual reads in place of the
-# file, as Cloudflare's cache may hand out an older copy; 'slow_usual', seconds the next usual read waits (once);
-# 'slow_fresh', seconds every read past the caches waits
-answering = {'usual': None, 'slow_usual': 0.0, 'slow_fresh': 0.0}
+# file, as Cloudflare's cache may hand out an older copy; 'slow_usual', seconds the next usual read waits (once),
+# after 'skip' usual reads that do not; 'slow_fresh', seconds every read past the caches waits
+answering = {'usual': None, 'slow_usual': 0.0, 'skip': 0, 'slow_fresh': 0.0}
 answering_lock = threading.Lock()
 
 
@@ -142,8 +142,13 @@ class Overlay(http.server.SimpleHTTPRequestHandler):
                 self.send_error(500)
                 return
             with answering_lock:
-                wait = answering['slow_fresh'] if past else answering['slow_usual']
-                if not past:
+                if past:
+                    wait = answering['slow_fresh']
+                elif answering['skip']:
+                    answering['skip'] -= 1
+                    wait = 0.0
+                else:
+                    wait = answering['slow_usual']
                     answering['slow_usual'] = 0.0
                 older = None if past else answering['usual']
             time.sleep(wait)
@@ -255,6 +260,10 @@ check(f'`POST {ENDPOINT}`' in direct and 'once the traveller has agreed' in dire
       and all(f'  - `{k}`: ' in direct for k in build.ENQUIRY_V2) and set(example) <= set(build.ENQUIRY_V2) and example['v'] == 2
       and example == build.enquiry_json_example() and 'ENQ-2026-0001' in direct and not WORDS.search(direct),
       'on: llms.txt gives the address, every key of the contract v2, the answers and an example made of documented keys')
+# true only once the spreadsheet's DRY_RUN is off (docs/ENQUIRY_ENDPOINT.md, step 7): this check changes with it
+confirms = '"contact_email": where our confirmation goes when the traveller gives no e-mail'
+check(confirms in direct and confirms in json.loads(out['api/catalog.json'])['enquiry']['post']['keys']['agent'],
+      'on: llms.txt and the catalog say where our confirmation goes when an agent gives agent.contact_email')
 enquiry = json.loads(out['api/catalog.json'])['enquiry']
 post = enquiry['post']
 check(post['url'] == ENDPOINT and post['example'] == example and post['keys'] == build.ENQUIRY_V2 and post['version'] == 2,
@@ -318,12 +327,16 @@ check(status == 200 and catalog_reads[reads:] == ['/api/catalog.json'], f'after 
 with open(served, 'w', encoding='utf-8', newline='\n') as f:
     f.write(json.dumps({**cat, 'stays': cat['stays'] + [newcomer]}, ensure_ascii=False, indent=1) + '\n')
 reads = len(catalog_reads)
+kept = relayed()['kept']
 status, _, _ = call('POST', just)
 fresh = catalog_reads[reads:]
 check(status == 200 and len(fresh) == 1 and fresh[0].startswith('/api/catalog.json?fresh='),
       f'a stay published after the Worker read the catalog a second ago: it reads it again past the caches and takes the stay at once ({fresh})')
+check(relayed()['kept'] == kept + 1,
+      "that read is handed to waitUntil: on Cloudflare it goes on, and ends the others' wait, when its visitor has gone")
 check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 1,
       'a stay the catalog does not list is refused, and the catalog is not read again within the minute')
+check(relayed()['kept'] == kept + 1, 'an enquiry that reads nothing past the caches hands nothing to waitUntil')
 configure(advance=61)
 check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 2 and catalog_reads[-1].startswith('/api/catalog.json?fresh='),
       'a minute on, the catalog is read once more, and that stay is still refused')
@@ -385,6 +398,26 @@ ask('after', just)
 check(got == {'slow': 200, 'meanwhile': 200, 'after': 200} and kinds(catalog_reads[reads:]) == ['usual', 'usual', 'past'],
       f'a slow read of the catalog that ends after a newer one leaves the newer copy: the stay just published stays known '
       f'({got}, {kinds(catalog_reads[reads:])})')
+
+# a usual read may bring Cloudflare's copy, up to five minutes old, even when it starts after a read past the caches:
+# the copy read past the caches is kept, whether the usual read ends before it or after it. For enquiry A the copy has
+# run out, and its read takes five minutes by the clock (jump), so that when C comes, 0.4 seconds after the read past
+# the caches started for A, C's copy has run out as well and C reads the catalog the usual way
+for case, slow in (('ends first', {'slow_fresh': 1.2}), ('ends last', {'slow_fresh': 0.5, 'skip': 1, 'slow_usual': 1.5})):
+    got.clear()
+    answering.update(slow)
+    configure(advance=301, jump=301)
+    reads = len(catalog_reads)
+    first = threading.Thread(target=ask, args=('A', just))
+    first.start()
+    time.sleep(0.4)
+    ask('C', example)
+    first.join()
+    ask('D', just)
+    check(got == {'A': 200, 'C': 200, 'D': 200} and kinds(catalog_reads[reads:]) == ['usual', 'past', 'usual'],
+          f'a usual read that starts after a read past the caches and {case}: the copy read past the caches is kept, for '
+          f'the enquiry that asked for it and the next ({got}, {kinds(catalog_reads[reads:])})')
+    answering.update(slow_fresh=0.0, skip=0, slow_usual=0.0)
 answering.update(usual=None)
 
 # a read that hangs counts as failed after two seconds: the copy decides
@@ -412,14 +445,73 @@ check(got == {'first': 400, 'second': 400} and took < 4 and waited < 3 and kinds
       f'({took:.1f} s, {waited:.1f} s, {kinds(catalog_reads[reads:])})')
 answering.update(slow_fresh=0.0)
 
-# the clock set back: a copy, and a read past the caches, dated ahead of it hold nothing off
+
+def gone(data):
+    """Sends an enquiry and goes after a second without its answer, as a visitor may."""
+    try:
+        urllib.request.urlopen(urllib.request.Request(ENDPOINT, data=json.dumps(data).encode('utf-8'), method='POST',
+                                                      headers={'Content-Type': 'application/json'}), timeout=1)
+    except OSError:
+        pass
+
+
+# a read past the caches that never ends (on Cloudflare, one whose request was cancelled though it was handed to
+# waitUntil): the enquiries after it wait for it no longer than such a read may take, and a minute on the catalog is
+# read past the caches again
+configure(advance=61, stuck=1)
+asked = len(relayed()['catalog'])
+gone(nowhere)
+started = time.monotonic()
+second = call('POST', nowhere)
+waited = time.monotonic() - started
+configure(advance=61)
+third = call('POST', nowhere)
+past = [r['query'][:7] for r in relayed()['catalog'][asked:]]  # the Worker's requests: the one that never ends included
+check(refused(second) and waited < 2.4 and refused(third) and past == ['?fresh=', '?fresh='],
+      f'a read past the caches that never ends: the next enquiry waits for it no longer than such a read may take, and a '
+      f'minute on the catalog is read past the caches again ({waited:.1f} s, {past})')
+
+# the clock set back: a copy, and a read past the caches, dated ahead of it hold nothing off. A stay published since
+# the copy was read is known at once: the copy is read again, and the new one takes its place
+later = {**plain_stay, 'slug': 'published-later', 'name': 'Published Later'}
+with open(served, 'w', encoding='utf-8', newline='\n') as f:
+    f.write(json.dumps({**cat, 'stays': cat['stays'] + [newcomer, later]}, ensure_ascii=False, indent=1) + '\n')
 configure(advance=-600)
 reads = len(catalog_reads)
-check(refused(call('POST', nowhere)) and kinds(catalog_reads[reads:]) == ['usual', 'past'],
-      f'the clock set back ten minutes: the Worker reads the catalog anew, and past the caches for a value it does not know '
-      f'({kinds(catalog_reads[reads:])})')
-check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 2, 'then, within the minute, it reads it no more')
+status, _, _ = call('POST', {**example, 'stays': [{'stay': 'published-later'}]})
+check(status == 200 and kinds(catalog_reads[reads:]) == ['usual'],
+      f'the clock set back ten minutes: the Worker reads the catalog anew, and that copy takes the place of the one dated '
+      f'ahead of the clock ({status}, {kinds(catalog_reads[reads:])})')
+reads = len(catalog_reads)
+check(refused(call('POST', nowhere)) and kinds(catalog_reads[reads:]) == ['past'],
+      f'and it reads the catalog past the caches for a value it does not know, though its last such read is dated ahead '
+      f'of the clock ({kinds(catalog_reads[reads:])})')
+check(refused(call('POST', nowhere)) and len(catalog_reads) == reads + 1, 'then, within the minute, it reads it no more')
 configure(advance=600)
+
+# the clock set back while a read past the caches is on its way, so that another may start meanwhile: the end of the
+# first does not end the wait for the second. A reads past the caches, slowly; the clock goes back ten minutes; B
+# reads past the caches as well; A's read ends; C names the same stay as both, and waits for B's read
+answering.update(usual=out['api/catalog.json'], slow_fresh=1.6)
+configure(advance=301)
+got.clear()
+reads = len(catalog_reads)
+first = threading.Thread(target=ask, args=('A', just))
+first.start()
+time.sleep(0.3)
+configure(advance=-600)
+time.sleep(0.6)
+second = threading.Thread(target=ask, args=('B', just))
+second.start()
+time.sleep(1.1)  # A's read has ended, 1.6 seconds after it started; B's ends 0.5 seconds from now
+ask('C', just)
+first.join()
+second.join()
+configure(advance=600)
+answering.update(usual=None, slow_fresh=0.0)
+check(got == {'A': 200, 'B': 200, 'C': 200} and kinds(catalog_reads[reads:]) == ['usual', 'past', 'usual', 'past', 'usual'],
+      f'the clock set back while a read past the caches is on its way, and a second one started: when the first ends, an '
+      f'enquiry still waits for the second ({got}, {kinds(catalog_reads[reads:])})')
 with open(served, 'w', encoding='utf-8', newline='\n') as f:
     f.write(out['api/catalog.json'])
 
@@ -440,16 +532,32 @@ status, _, text = call('POST', example)
 check(status == 502 and json.loads(text)['error'] == 'unavailable' and len(posts()) == before
       and json.loads(call('GET')[2])['ready'] is False, 'an address that is not a web app\'s: nothing leaves the Worker, and GET says so')
 configure(EXEC_URL='https://script.google.com/macros/s/TEST/exec')
-# the catalog read for 26 of the Worker's 27 seconds (by the clock), the spreadsheet slow: the Worker waits one second
-# more for it, then answers, so that the form, which waits 30, has the Worker's answer
+# the catalog read for 26 seconds (by the clock), then a slow spreadsheet: it still has its 25 seconds, as the time
+# the catalog took is bounded on its own, and an enquiry it has stored is never answered as not sent
 configure(advance=301, jump=26, delay=3000)
 before = len(posts())
 started = time.monotonic()
 status, _, text = call('POST', example)
 took = time.monotonic() - started
 configure(delay=0)
-check(status == 502 and json.loads(text)['error'] == 'unavailable' and len(posts()) == before + 1 and took < 2.8,
-      f'the catalog took 26 of the 27 seconds: the Worker waits one second more for the spreadsheet, then answers unavailable ({took:.1f} s)')
+check(status == 200 and json.loads(text)['ok'] is True and len(posts()) == before + 1 and 2.9 < took < 6,
+      f'the catalog took 26 seconds by the clock, the spreadsheet 3: the spreadsheet still has its 25 seconds, and its answer comes through ({took:.1f} s)')
+# the form waits longer than the Worker can take: the spreadsheet's wait, a usual read of the catalog, then a read past
+# the caches or the wait for another's (50 looks, 50 ms apart), with seconds to spare; the guide says the same
+with open(os.path.join(ROOT, 'worker', 'enquiry.mjs'), encoding='utf-8') as f:
+    worker_code = f.read()
+with open(os.path.join(ROOT, 'assets', 'js', 'everflow.js'), encoding='utf-8') as f:
+    page_code = f.read()
+with open(os.path.join(ROOT, 'docs', 'ENQUIRY_ENDPOINT.md'), encoding='utf-8') as f:
+    guide = ' '.join(f.read().split())
+spreadsheet, catalog_wait = (int(re.search(rf'^const {k} = (\d+);', worker_code, re.M).group(1)) for k in ('WAIT', 'READ_WAIT'))
+looks = re.search(r'reading\(\) && i < (\d+); i \+= 1\) await pause\((\d+)\)', worker_code)
+form_waits = [int(x) for x in re.findall(r'if \(mine === attempt\) \{ attempt\+\+; failed\(\); \} \}, (\d+)\);', page_code)]
+check(spreadsheet == 25000 and form_waits == [35000] and looks
+      and spreadsheet + catalog_wait + max(catalog_wait, int(looks[1]) * int(looks[2])) + 3000 <= form_waits[0]
+      and 'The Worker waits at most 25 seconds for the spreadsheet, and takes at most about 30 in all, the catalog included. '
+          'The form waits 35, so the Worker\'s answer always comes first.' in guide,
+      f'the form waits 35 seconds, more than the Worker can take, as the guide says ({spreadsheet}, {catalog_wait}, {form_waits})')
 
 form_like = {**example, 'source': 'web', 'source_page': '/enquire/', 'hp': '', 't': 5}
 del form_like['agent']
@@ -512,8 +620,10 @@ with sync_playwright() as pw:
         return pg.inner_text('#form-status')
 
     def count_sent():
-        """Counts the event the page dispatches on the form once the enquiry is taken: window.sentEvents."""
-        pg.eval_on_selector('#enquiry', "form => { window.sentEvents = 0; form.addEventListener('everflow:sent', () => { window.sentEvents += 1; }); }")
+        """Counts the event the page dispatches on the form once the enquiry is taken: window.sentEvents; what it says
+        was sent: window.sentDetail."""
+        pg.eval_on_selector('#enquiry', "form => { window.sentEvents = 0; window.sentDetail = null; form.addEventListener("
+                                        "'everflow:sent', ev => { window.sentEvents += 1; window.sentDetail = ev.detail; }); }")
 
     def open_form(url, contact='#name=Ana&email=ana%40example.org'):
         """Opens the form (a fresh page: an address that differs only after # would not load again) and waits past
@@ -558,6 +668,8 @@ with sync_playwright() as pw:
     time.sleep(0.5)
     check(len(posts()) == before + 1, 'a second click sends nothing more')
     check(pg.evaluate('window.sentEvents') == 1, 'the form is told once that the enquiry was taken (the event everflow:sent)')
+    check(pg.evaluate('window.sentDetail') == {'stays': [], 'destinations': ['zermatt', 'megeve']},
+          f'the event says which stays and destinations were sent ({pg.evaluate("window.sentDetail")})')
     check(not console and not errors, f'no script or policy error while sending ({(console + errors)[:2]})')
 
     # Portuguese, WhatsApp, a collection's houses
@@ -566,10 +678,13 @@ with sync_playwright() as pw:
              + f'&date_from={YEAR}-02-13&date_to={YEAR}-02-20&adults=4&children=2&rooms=3&reply=whatsapp')
     pg.goto(f'{BASE}/pt/enquire/?{query}#name=Ana%20Silva&email=ana.silva%40example.org&phone=%2B55%2011%205555%200100&ages=6%2C%209')
     check(pg.inner_text(SUBMIT) == 'Enviar consulta' and pg.inner_text('#send-whatsapp') == 'Continuar no WhatsApp', '/pt/enquire/: the buttons in Portuguese')
+    count_sent()
     time.sleep(1.6)
     before = len(posts())
     pg.click(SUBMIT)
     sent = taken(before)
+    check(pg.evaluate('window.sentDetail') == {'stays': [{'stay': coll['slug'], 'house': n} for n in two], 'destinations': ['lech']},
+          'the event says which houses were sent, each with its stay')
     check(sent.get('stays') == [{'stay': coll['slug'], 'house': n} for n in two] and sent.get('lang') == 'pt'
           and sent.get('source_page') == '/pt/enquire/' and sent.get('reply_via') == 'whatsapp' and sent.get('phone') == '+55 11 5555 0100'
           and sent.get('children_ages') == '6, 9' and (sent.get('adults'), sent.get('children'), sent.get('rooms')) == (4, 2, 3)
@@ -683,6 +798,10 @@ with sync_playwright() as pw:
     for where, start, move, focus in (('in the note', lambda: pg.click(SUBMIT), lambda: pg.focus('#f-message'), 'f-message'),
                                       ('nowhere', lambda: pg.click(SUBMIT), lambda: pg.evaluate('document.activeElement.blur()'), 'mail-instead'),
                                       ('still in the name field, sent there with Enter', by_enter, lambda: None, 'mail-instead'),
+                                      ('still in the name field, sent there with Enter, Control pressed alone (as to stop a screen '
+                                       'reader speaking)', by_enter, lambda: pg.keyboard.press('Control'), 'mail-instead'),
+                                      ('in the name field, sent there with Enter, the guest moving the cursor', by_enter,
+                                       lambda: pg.keyboard.press('ArrowLeft'), 'f-name'),
                                       ('in the name field, sent there with Enter, the guest typing on', by_enter,
                                        lambda: pg.keyboard.type(' Smith'), 'f-name')):
         pg.route(ENDPOINT, hold)
@@ -724,6 +843,11 @@ with sync_playwright() as pw:
     copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
     check(all('Two weeks in March' in x and 'Zermatt' in x for x in (copy, mail, wa)),
           'after a failure, a note and a destination added: the copy box and both links carry them')
+    # another part of the page (the visitor's list) changes the form, then says so with a change event on the form itself
+    pg.eval_on_selector('#enquiry', "form => { form.querySelector('#d-megeve').checked = true; form.dispatchEvent(new Event('change')); }")
+    copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
+    check(all('Megève' in x for x in (copy, mail, wa)),
+          'after a failure, a destination ticked by a script that then says so with a change event on the form: the copy box and both links carry it')
     pg.eval_on_selector('#f-message', "el => { el.value = 'Set by an assistant'; }")  # no input event, as a script may do it
     pg.evaluate("() => document.addEventListener('click', ev => { if (ev.target.closest('#wa-instead')) ev.preventDefault(); }, true)")
     opened = len(mailtos)
@@ -748,10 +872,14 @@ with sync_playwright() as pw:
     check(note in pg.input_value('#f-copy'), 'and the copy box holds the whole note')
     pg.click('#wa-instead')
     check(status_line() == WA_SAID, 'a click on the WhatsApp link says what happens, too')
+    pg.eval_on_selector('#f-message', "el => { el.value = 'Copied as it is now'; }")  # no input event
+    pg.click('#copy-message')
+    check('Copied as it is now' in pg.input_value('#f-copy') and note not in pg.input_value('#f-copy'),
+          '"Copy message" copies the form as it is now, a note a script has set included')
     configure(answer='ok')
 
-    # a Worker that never answers, in a browser without AbortController: the page stops waiting after 30 seconds, and the
-    # answer that comes later changes nothing
+    # a Worker that never answers, in a browser without AbortController: the page stops waiting after 35 seconds, when
+    # the Worker, which takes at most about 30, would have answered, and the answer that comes later changes nothing
     slow = browser.new_context(viewport={'width': 1280, 'height': 900}).new_page()
     slow.add_init_script('delete window.AbortController')
     held = []
@@ -759,16 +887,18 @@ with sync_playwright() as pw:
         status=204, headers={'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type'}))
     slow.goto(BASE + '/enquire/?destination=lech#name=Ana&email=ana%40example.org')
     time.sleep(1.6)
+    started = time.monotonic()
     slow.click(SUBMIT)
-    slow.wait_for_selector('#mail-fallback:not([hidden])', timeout=40000)
+    slow.wait_for_selector('#mail-fallback:not([hidden])', timeout=45000)
+    gave_up = time.monotonic() - started
     waited = slow.inner_text('#form-status')
     for r in held:
         r.fulfill(status=200, headers={'Access-Control-Allow-Origin': BASE, 'Content-Type': 'application/json'},
                   body=json.dumps({'ok': True, 'id': 'ENQ-2026-9999'}))
     time.sleep(1)
-    check(held and waited.startswith('We could not send') and slow.inner_text('#form-status') == waited
+    check(held and 34.5 <= gave_up < 40 and waited.startswith('We could not send') and slow.inner_text('#form-status') == waited
           and 'is-sent' not in (slow.get_attribute('#enquiry', 'class') or '') and slow.get_attribute(SUBMIT, 'aria-disabled') is None,
-          'no answer within 30 seconds: e-mail and WhatsApp are offered, and a late answer is ignored')
+          f'no answer within 35 seconds: e-mail and WhatsApp are offered, and a late answer is ignored ({gave_up:.1f} s)')
     slow.close()
     check(not errors, f'no script errors ({errors[:2]})')
     browser.close()

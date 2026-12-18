@@ -7,13 +7,16 @@
      node tests/worker_host.mjs <site origin>     prints the port, then serves until stdin closes
 
    Besides /enquiry: GET /__relayed gives what reached the stand-in (relay_key, Content-Type and body of each POST; the
-   method of each follow-up request) and the Worker's reads of the catalog, each with its query and the cf options it
-   asked Cloudflare's cache for, which Node ignores. POST /__env changes the configuration: limit (requests allowed
-   before 429; resets the count), MIN_SECONDS, EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok",
-   "error:<code>", "html" (a page, not JSON) or "down" (the connection drops), delay, milliseconds the stand-in waits
-   before it answers, advance, seconds the clock (Date.now) moves on (back, when negative), so the Worker's copy of
-   the catalog grows old without a wait, and jump, seconds the clock moves on while the Worker reads the catalog
-   next, as if that read took so long. */
+   method of each follow-up request), the Worker's reads of the catalog, each with its query and the cf options it
+   asked Cloudflare's cache for, which Node ignores, and how many promises the Worker handed to ctx.waitUntil (kept;
+   Node never cancels a request, Cloudflare may once its client is gone).
+
+   POST /__env changes the configuration: limit (requests allowed before 429; resets the count), MIN_SECONDS,
+   EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok", "error:<code>", "html" (a page, not JSON) or
+   "down" (the connection drops), delay, milliseconds the stand-in waits before it answers, advance, seconds the clock
+   (Date.now) moves on (back, when negative), so the Worker's copy of the catalog grows old without a wait, jump,
+   seconds the clock moves on while the Worker reads the catalog next, as if that read took so long, and stuck: the
+   next read past the caches never ends, as on Cloudflare one whose request was cancelled. */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
 
@@ -23,8 +26,9 @@ Date.now = () => realNow() + ahead;
 
 const site = process.argv[2];
 const KEY = 'test-relay-key-0123456789abcdef0123456789abcdef';
-const state = { limit: 1000, count: 0, answer: 'ok', next: 1, delay: 0, jump: 0 };
-const relayed = { posts: [], followed: [], catalog: [] };
+const state = { limit: 1000, count: 0, answer: 'ok', next: 1, delay: 0, jump: 0, stuck: false };
+const relayed = { posts: [], followed: [], catalog: [], kept: 0 };
+const ctx = { waitUntil(p) { relayed.kept += 1; Promise.resolve(p).catch(() => {}); } };  // as the Workers runtime's, without the cancelling
 const env = {
   SITE: site,
   MIN_SECONDS: '1',
@@ -85,6 +89,7 @@ globalThis.fetch = (input, init) => {  // the web app's address leads to the sta
   if (u.pathname === '/api/catalog.json') {
     relayed.catalog.push({ query: u.search, cf: (init && init.cf) || null });
     if (state.jump) { ahead += state.jump * 1000; state.jump = 0; }
+    if (state.stuck && u.search.startsWith('?fresh=')) { state.stuck = false; return new Promise(() => {}); }  // its timeout too
   }
   return realFetch(input, init);
 };
@@ -104,6 +109,7 @@ const server = http.createServer(async (req, res) => {
     if ('advance' in patch) ahead += patch.advance * 1000;
     if ('delay' in patch) state.delay = patch.delay;
     if ('jump' in patch) state.jump = patch.jump;
+    if ('stuck' in patch) state.stuck = Boolean(patch.stuck);
     for (const k of ['MIN_SECONDS', 'EXEC_URL', 'RELAY_KEY']) if (k in patch) env[k] = patch[k];
     res.writeHead(204);
     res.end();
@@ -113,7 +119,7 @@ const server = http.createServer(async (req, res) => {
   for (const k of PASS) if (req.headers[k] !== undefined) headers.set(k, req.headers[k]);
   const body = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : raw;
   try {
-    const answer = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body }), env, {});
+    const answer = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body }), env, ctx);
     res.writeHead(answer.status, Object.fromEntries(answer.headers));
     res.end(Buffer.from(await answer.arrayBuffer()));
   } catch (err) {

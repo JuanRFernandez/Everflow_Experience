@@ -75,7 +75,8 @@ The first steps are done in a terminal, in this repository, with our Cloudflare 
    The answer has `"ok": true` and a reference such as `ENQ-2026-0001`. The enquiry must appear in the ENQUIRIES tab
    of the spreadsheet under that reference. If it does not:
    - `forbidden`: the key in Cloudflare is not the spreadsheet's; repeat step 3.
-   - `unavailable`: the address is wrong, or the web app did not answer; repeat step 2.
+   - `unavailable`: the address is wrong, or the web app did not answer within 25 seconds; repeat step 2. A web app
+     that answered later may have stored the test all the same: look in ENQUIRIES first.
    - `wrong_origin`: the body says `"source": "web"` (or names no source), like the spreadsheet's
      `test/sample_enquiry.json`, but comes without the site's Origin, as everything from a terminal does. Test with
      `"source": "agent"`, as above.
@@ -140,8 +141,9 @@ Set `"endpoint"` back to `""` with a new `datenschutz_stand`. The form opens the
   (`invalid_field:<key>`). The Worker keeps a copy for five minutes. A value that copy does not know has it read the
   catalog again past all caches, at most once a minute: a stay just published is taken at once, or at the latest
   about a minute later. A read of the catalog that takes more than two seconds counts as failed, and the copy
-  decides. An enquiry takes at most 27 seconds in the Worker, 25 of them waiting for the spreadsheet: the form waits
-  30.
+  decides. A read past the caches goes on even when the guest who caused it leaves.
+- **Time.** The Worker waits at most 25 seconds for the spreadsheet, and takes at most about 30 in all, the catalog
+  included. The form waits 35, so the Worker's answer always comes first.
 - **Everything else** is checked by the spreadsheet: required fields, lengths, dates, numbers. It also keeps the
   daily limits.
 
@@ -156,6 +158,8 @@ The HTTP status follows the answer:
 | any other error | 400 |
 
 On any error the form offers the e-mail app and WhatsApp with the message ready, so a guest always gets through.
+A spreadsheet that answers only after the Worker's 25 seconds may still have stored the enquiry and sent its
+confirmation: the guest then sees "not sent", and the same enquiry may come in a second time, by e-mail.
 
 `tests/test_endpoint.py` runs the Worker with Node against a stand-in for the web app (`tests/worker_host.mjs`) and
 tests all of this, in the browser too.

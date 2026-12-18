@@ -19,6 +19,7 @@
 
    The answer is the spreadsheet's, with an HTTP status for it: ok 200; busy 503; forbidden and server_error 502;
    any other error 400. The Worker's own: too_many 429; no usable answer from the spreadsheet 502 ("unavailable").
+   It waits at most 25 seconds for the spreadsheet, and takes at most about 30 in all: the form waits 35.
 
    Configuration, in worker/wrangler.toml. The two secrets are never written in this public repository
    (docs/ENQUIRY_ENDPOINT.md):
@@ -33,8 +34,8 @@ const VERSION = 2;
 const MAX_CHARS = 20000;          // the spreadsheet's limit on the body
 const MAX_BYTES = 4 * MAX_CHARS;  // the most those characters take in UTF-8: reading stops beyond it
 const WAIT = 25000;               // the spreadsheet stores the enquiry and sends its mails before it answers
-const BUDGET = 27000;             // the most an enquiry takes here, the catalog included: the form waits 30 seconds
 const READ_WAIT = 2000;           // a read of the catalog takes a fraction of that; one that hangs counts as failed
+const KEEP = 300;                 // seconds a copy of the catalog is used, here and in Cloudflare's cache
 // a web app's address: script.google.com/macros/s/…/exec, or …/a/macros/<domain>/s/…/exec for a Workspace account
 const EXEC = /^https:\/\/script\.google\.com\/(?:a\/macros\/[a-z0-9.-]+|macros)\/s\/[\w-]+\/exec$/;
 const ID = /^[A-Z][A-Z0-9-]{2,39}$/;                  // the spreadsheet's reference: ENQ-2026-0001
@@ -44,13 +45,13 @@ const LISTS = { destinations: 'destinations', stay_types: 'types', interests: 'i
 
 /* what a copy of the Worker keeps between enquiries: plain values only. In a Worker one request never awaits a
    promise another request has made; that can leave it without an answer */
-let cached = null;     // the catalog, read at most every five minutes by each copy of the Worker: {at, seq, data}
+let cached = null;     // the catalog in use: {at, as, seq, data}, read again KEEP seconds after its read started (at)
 let freshAt = 0;       // when this copy last started a read past the caches
 let freshOn = false;   // that read is on its way
-let reads = 0;         // the reads in the order they started: one that ends late never replaces a newer copy
+let reads = 0;         // the reads in the order they started
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const cors = corsHeaders(request, env);
     if (url.pathname !== '/enquiry') return json({ ok: false, error: 'not_found', see: `${env.SITE}/llms.txt` }, 404, cors);
@@ -60,14 +61,13 @@ export default {
     }
     if (request.method === 'GET' || request.method === 'HEAD') return json(describe(env, url), 200, cors);
     if (request.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405, { ...cors, Allow: 'GET, POST, OPTIONS' });
-    const result = await enquire(request, env);
+    const result = await enquire(request, env, ctx);
     const status = result.ok ? 200 : STATUS[result.error] || 400;
     return json(result, status, status === 429 ? { ...cors, 'Retry-After': '60' } : cors);
   },
 };
 
-async function enquire(request, env) {
-  const until = Date.now() + BUDGET;
+async function enquire(request, env, ctx) {
   if (env.LIMIT) {  // per address and Cloudflare location, approximate: enough to stop a flood
     const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
     if (!success) return fail('too_many');
@@ -93,9 +93,9 @@ async function enquire(request, env) {
     const t = input.t;
     if (input.hp !== '' || typeof t !== 'number' || !Number.isFinite(t) || t <= Number(env.MIN_SECONDS || 3)) return fail('rejected');
   }
-  const wrong = await checkCatalog(input, env);
+  const wrong = await checkCatalog(input, env, ctx);
   if (wrong) return fail(`invalid_field:${wrong}`);
-  return relay(raw, env, until);
+  return relay(raw, env);
 }
 
 async function readBody(request) {  // the bytes of the body, or null once they pass MAX_BYTES
@@ -137,45 +137,55 @@ function offCatalog(q, catalog) {  // the first key with a value the catalog doe
   return '';
 }
 
-async function checkCatalog(input, env) {  // the first key with a value the catalog does not list, or ''
+async function checkCatalog(input, env, ctx) {  // the first key with a value the catalog does not list, or ''
   const wrong = offCatalog(input, await readCatalog(env));
   if (!wrong) return wrong;
   /* the copy here, and Cloudflare's, may be minutes older than the site, even when it was read just now: a value it
      does not know has the catalog read once more past both caches, at most once a minute, a failed read included.
-     An enquiry that comes while that read is on its way waits for the copy it brings, looking every 50 ms. */
-  const now = Date.now();
-  if (freshOn && Math.abs(now - freshAt) < READ_WAIT + 500) {  // a read that never ended (a request cancelled) is not waited for
-    for (let i = 0; freshOn && i < 50; i += 1) await pause(50);
+     An enquiry that comes while that read is on its way waits for the copy it brings, looking every 50 ms, and no
+     longer than that read may take. */
+  if (reading()) {
+    for (let i = 0; reading() && i < 50; i += 1) await pause(50);
     return offCatalog(input, cached ? cached.data : null);
   }
+  const now = Date.now();
   if (now >= freshAt && now - freshAt <= 60000) return wrong;  // a clock set back does not hold the next read off
   freshAt = now;
   freshOn = true;
-  try {
-    const data = await loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`);
-    return data ? offCatalog(input, data) : wrong;
-  } finally {
-    freshOn = false;
-  }
+  /* the read goes on, and ends the others' wait, even when this enquiry is cancelled because its visitor has gone:
+     Cloudflare may cancel what a request started once its client is gone, unless it is handed to waitUntil */
+  const read = loadCatalog(`${env.SITE}/api/catalog.json?fresh=${now}`, {}, true)
+    .finally(() => { if (freshAt === now) freshOn = false; });  // a later read keeps its own
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(read);
+  const data = await read;
+  return data ? offCatalog(input, data) : wrong;
+}
+
+function reading() {  // a read past the caches is on its way; one that ends late, or never, is waited for no longer
+  return freshOn && Math.abs(Date.now() - freshAt) < READ_WAIT + 250;
 }
 
 function pause(ms) { return new Promise((done) => { setTimeout(done, ms); }); }
 
 async function readCatalog(env) {
   const age = cached ? Date.now() - cached.at : -1;
-  if (age >= 0 && age < 5 * 60000) return cached.data;  // a copy dated ahead of the clock (set back) is read again
-  const data = await loadCatalog(`${env.SITE}/api/catalog.json`, { cf: { cacheTtl: 300, cacheEverything: true } });
+  if (age >= 0 && age < KEEP * 1000) return cached.data;  // a copy dated ahead of the clock (set back) is read again
+  const data = await loadCatalog(`${env.SITE}/api/catalog.json`, { cf: { cacheTtl: KEEP, cacheEverything: true } }, false);
   return data || (cached ? cached.data : null);
 }
 
-async function loadCatalog(url, init) {  // the newest catalog read, kept for the next enquiries; null when it cannot be read
-  const at = Date.now(), seq = ++reads;
+/* a read of the catalog. It returns the most current copy known here once it is in (its own, or the one kept), and
+   null when it fails. How current a copy is, at least: a read past the caches, as of when it started; a usual read
+   may come from Cloudflare's cache, as of up to KEEP seconds before. A copy takes the place only of a less current
+   one, or of one dated ahead of the clock (set back): a read that ends late never undoes a more current one. */
+async function loadCatalog(url, init, past) {
+  const at = Date.now(), seq = ++reads, as = past ? at : at - KEEP * 1000;
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(READ_WAIT) });
     if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json();
     if (!data || !Array.isArray(data.destinations) || !Array.isArray(data.stays)) throw new Error('not the catalog');
-    if (!cached || seq > cached.seq) cached = { at, seq, data };  // a read that started earlier and ended later is older
+    if (!cached || cached.at > Date.now() || as > cached.as || (as === cached.as && seq > cached.seq)) cached = { at, as, seq, data };
     return cached.data;
   } catch (err) {  // an enquiry is never lost to it: the spreadsheet checks the values on its own
     console.error('catalog unavailable:', String((err && err.message) || err).slice(0, 80));
@@ -189,7 +199,7 @@ function ready(env) {  // both secrets are set, and the address is a web app's
   return typeof env.EXEC_URL === 'string' && EXEC.test(env.EXEC_URL) && typeof env.RELAY_KEY === 'string' && env.RELAY_KEY.length >= 32;
 }
 
-async function relay(raw, env, until) {  // the body as it came, as text; Apps Script answers through a redirect, followed as GET
+async function relay(raw, env) {  // the body as it came, as text; Apps Script answers through a redirect, followed as GET
   if (!ready(env)) {
     console.error('relay: EXEC_URL or RELAY_KEY is missing or wrong');
     return fail('unavailable');
@@ -199,7 +209,7 @@ async function relay(raw, env, until) {  // the body as it came, as text; Apps S
   let res;
   try {
     res = await fetch(target, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: raw,
-      redirect: 'follow', signal: AbortSignal.timeout(Math.max(1000, Math.min(WAIT, until - Date.now()))) });
+      redirect: 'follow', signal: AbortSignal.timeout(WAIT) });  // the full 25 seconds, however long the catalog took
   } catch (err) {
     console.error('relay failed:', (err && err.name) || 'error');  // the name only: never the address, never the key
     return fail('unavailable');

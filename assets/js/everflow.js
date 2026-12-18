@@ -559,8 +559,11 @@
       if (instead && !acted && (!at || at === submit || at === document.body || at === sentFrom)) instead.focus();
     }
     if (endpoint) {  // after a failure the guest may still change the form: the two links, the copy box and the status follow
-      ['keydown', 'pointerdown', 'input', 'focusin'].forEach(function (type) {  // the guest acts while the enquiry is on its way
-        document.addEventListener(type, function () { if (sending) acted = true; }, true);
+      // the guest acts while the enquiry is on its way; a modifier key alone changes nothing (Control, say, which also
+      // stops a screen reader's speech)
+      var modifier = /^(Alt|AltGraph|CapsLock|Control|Fn|FnLock|Hyper|Meta|NumLock|OS|ScrollLock|Shift|Super|Symbol|SymbolLock)$/;
+      ['keydown', 'pointerdown', 'input', 'focusin'].forEach(function (type) {
+        document.addEventListener(type, function (ev) { if (sending && !(type === 'keydown' && modifier.test(ev.key))) acted = true; }, true);
       });
       if (instead) instead.addEventListener('click', function () {  // as "Send by e-mail" does without the Worker
         var m = refill();  // a note a script has changed, too: the e-mail and the copy box hold it
@@ -588,9 +591,11 @@
       status.textContent = say('sending');
       var mine = ++attempt;  // an answer that comes after the wait has ended is ignored: the guest has the e-mail app by then
       var stop = window.AbortController ? new AbortController() : null;
-      // the spreadsheet stores the enquiry and sends its mails before it answers; the Worker waits at most 27 seconds in all
-      var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 30000);
-      fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
+      /* the spreadsheet stores the enquiry and sends its mails before it answers: the Worker waits at most 25 seconds for
+         it and takes at most about 30 in all. The page waits 35, so that the Worker's answer comes first */
+      var wait = window.setTimeout(function () { if (stop) stop.abort(); if (mine === attempt) { attempt++; failed(); } }, 35000);
+      var enquiry = payload();
+      fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(enquiry),
         credentials: 'omit', signal: stop ? stop.signal : undefined })
         .then(function (r) { return r.json().then(function (d) { return r.ok && d && d.ok && d.id ? d : null; }, function () { return null; }); })
         .then(function (d) {
@@ -601,10 +606,12 @@
           form.classList.add('is-sent');
           if (fallback) fallback.hidden = true;
           status.textContent = say('sent', { id: String(d.id) });
-          form.dispatchEvent(new CustomEvent('everflow:sent'));  // the enquiry is with us: another part of the page may act on it
+          // the enquiry is with us: another part of the page may act on it (the visitor's list), knowing what was sent
+          form.dispatchEvent(new CustomEvent('everflow:sent', { detail: { stays: enquiry.stays, destinations: enquiry.destinations } }));
         }, function () { if (mine !== attempt) return; window.clearTimeout(wait); failed(); });
     });
     if (copyButton && copyBox) copyButton.addEventListener('click', function () {
+      if (endpoint && fallback && !fallback.hidden) refill();  // not sent: the form as it is now, as the two links take it
       copyBox.select();
       var done = function () { copyButton.textContent = say('copied'); status.textContent = say('copied'); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(copyBox.value).then(done, function () { document.execCommand('copy'); done(); });
