@@ -486,6 +486,22 @@ def enquire_link(p, r=None):
             f'<span class="visually-hidden">: {e(name)}</span></a>')
 
 
+LIST_MAX = 6  # the stays one enquiry holds: the enquiry spreadsheet takes six
+
+
+def keep_button(p, r=None, small=True):
+    """The button that keeps a stay in the visitor's list for one enquiry: a hotel, one house (r) of a collection, or
+    the whole collection. The list lives in the browser only (localStorage, everflow.js) and fills in "Where to stay"
+    on the enquiry page. Hidden until the script shows it: without the script there is no list. Its label says what it
+    does ("Add to my enquiry", then "✓ In my enquiry"), so it has no aria-pressed: a toggle's name would not change."""
+    house = f' data-keep-house="{a(r["name"])}"' if r is not None else ''
+    name = r['name'] if r is not None else tro(p['name'])
+    size = ' button--small' if small else ''
+    return (f'<button type="button" class="button{size} button--ghost keep" data-keep="{p["slug"]}"{house} hidden>'
+            f'<span class="keep-add">{e(ui("Add to my enquiry"))}</span><span class="keep-in">{e(ui("In my enquiry"))}</span>'
+            f'<span class="visually-hidden">: {e(name)}</span></button>')
+
+
 # ---------------------------------------------------------------- layout
 
 CSP = ("default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style-src 'self'; "
@@ -516,6 +532,15 @@ def header(current, en_url):
                  f'<ul class="lang-list">{"".join(langs)}</ul></details>')
     cur = ' aria-current="page"' if current.startswith(localized('/enquire/')) else ''
     links.append(f'<a class="button button--small" href="{localized("/enquire/")}"{cur}>{ui("Plan a trip")}</a>')
+    # the visitor's list ("Add to my enquiry"): shown by the script once it holds a stay; on a phone it stays in view.
+    # Last in the header, where it is drawn: the keyboard reaches it in the order the eye does. On the enquiry page it
+    # leads to Where to stay on the same page, so nothing typed there is lost.
+    mark = ('<svg class="list-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">'
+            '<path d="M4 1.5h8v13l-4-3.2-4 3.2z"/></svg>')
+    target = '#g-stay' if cur else localized('/enquire/')
+    keep = (f'<a class="list-link" href="{target}"{cur} data-list-link data-one="{a(ui("1 stay"))}" '
+            f'data-many="{a(ui("{n} stays"))}" hidden>{mark}<span class="list-label">{ui("My enquiry")}</span>'
+            '<span class="list-count" aria-hidden="true" data-list-count></span><span class="visually-hidden" data-list-stays></span></a>')
     return f'''<header class="site-header" lang="{LANGS[LANG]["html"]}">
   <div class="wrap header-inner">
     <a class="brand" href="{localized("/")}"><img src="/assets/img/brand/wordmark-ink.svg" width="360" height="173" alt="{a(ui("EverFlow Experience, home"))}"></a>
@@ -523,6 +548,7 @@ def header(current, en_url):
     <nav class="site-nav" id="site-nav" aria-label="{a(ui("Main"))}">
       {(chr(10) + '      ').join(links)}
     </nav>
+    {keep}
   </div>
 </header>'''
 
@@ -570,6 +596,14 @@ def og_image_meta(image, alt):
     if alt:
         out += f'\n<meta property="og:image:alt" content="{a(alt)}">'
     return out
+
+
+def list_status():
+    """The short notice when a stay joins or leaves the visitor's list, read out by screen readers (role=status).
+    It is empty until the script writes into it."""
+    return (f'<p class="list-toast" role="status" data-list-status data-added="{a(ui("{name} is in your enquiry."))}" '
+            f'data-removed="{a(ui("{name} is no longer in your enquiry."))}" '
+            f'data-full="{a(ui("Your enquiry holds at most {n} stays. Remove one first.", n=LIST_MAX))}"></p>')
 
 
 def page(path, title, description, body, index=True, image='assets/img/og/everflow.jpg', data=None, image_alt=None):
@@ -620,6 +654,7 @@ def page(path, title, description, body, index=True, image='assets/img/og/everfl
 {header(url_of(here), en_url)}
 <main id="main">
 {body}
+{list_status()}
 </main>
 {footer()}
 </body>
@@ -691,7 +726,7 @@ def stay_card(p, r=None, level=3):
     body = [f'<p class="card-kicker">{e(kicker)}</p>',
             f'<h{level} class="card-title"><a class="card-link" href="{href}">{e(tro(p["name"]) if r is None else r["name"])}</a></h{level}>',
             facts_row(x), chips(x, 3), f'<p>{e(text)}</p>',
-            f'<div class="card-foot">{meta}{enquire_link(p, r)}</div>']
+            f'<div class="card-foot">{meta}{enquire_link(p, r)}{keep_button(p, r)}</div>']
     return f'''<article class="card" data-type="{" ".join(kinds)}" data-place="{p["place"]}">
   <div class="card-media">{media}</div>
   <div class="card-body">
@@ -1412,7 +1447,7 @@ def house_block(p, r):
                  f'<span class="card-panel-coords">{e(tr(r.get("where", "")))}</span></div></div>')
     body = [f'<p class="card-kicker">{e(tr(r.get("kind") or TYPE_NAME[stay_types(p, r)[0]]))} · {e(house_where(p, r))}</p>',
             f'<h3 class="card-title">{e(r["name"])}</h3>', facts_row(r), chips(r, 5), f'<p>{t(tr(r.get("about") or r["card"]))}</p>',
-            f'<div class="card-foot">{enquire_link(p, r)}</div>']
+            f'<div class="card-foot">{enquire_link(p, r)}{keep_button(p, r)}</div>']
     return f'''<article class="card card--static" id="{slugify(r["name"])}">
   {media}
   <div class="card-body">
@@ -1511,7 +1546,7 @@ def partner_page(p):
   </div>
 </section>'''
     place_url = localized(f'/destinations/{place["slug"]}/')
-    actions = (f'<a class="button" href="{ask[0]}">{e(ask[1])}</a>'
+    actions = (f'<a class="button" href="{ask[0]}">{e(ask[1])}</a>{keep_button(p, small=False)}'
                f'<a class="button button--ghost" href="{place_url}">{e(ui("About {name}", name=place_name))}</a>')
     suits = '{name}: who they suit.' if p['kind'].split()[0].lower().endswith('s') else '{name}: who it suits.'
     body = f'''{page_head(f"{tr(country['name'])} / {tr(p['location'])}", name, tr(p["lead"]), actions,
@@ -1777,6 +1812,7 @@ def enquire_page():
       </fieldset>
       <fieldset class="choice" id="g-stay">
         <legend>{ui("Where to stay")}</legend>
+        <p class="small list-note" data-list-note data-one="{a(ui("From your list: 1 stay."))}" data-many="{a(ui("From your list: {n} stays."))}" hidden></p>
         <p class="small" data-stay-hint hidden>{ui("Choose a destination or a type to see the stays we work with there.")}</p>
         <p data-show-all hidden><button type="button" class="button button--small button--ghost">{e(ui("Show all {n} stays", n=count))}</button></p>
         <div class="choice-list" data-stay-list>{"".join(stay_groups)}</div>
