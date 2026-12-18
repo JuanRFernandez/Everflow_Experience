@@ -375,6 +375,23 @@ with sync_playwright() as pw:
           'a seventh stay ticked on the form: refused there too, the list keeps its six')
     check(pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.', 'and the notice says why')
 
+    # ---- a full list and a link to a seventh stay: the form shows seven; the link's stay, unticked and ticked again,
+    #      comes back without the list, which keeps its six and its day
+    put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
+    before = stored(pg)
+    pg.goto(BASE + f'/enquire/?stay={SEVEN[6]["slug"]}')
+    seventh = f'#s-{SEVEN[6]["slug"]}'
+    check(pg.is_checked(seventh) and len(checked_stays(pg)) == 7 and note_of(pg) == 'From your list: 6 stays.',
+          'a full list and a link to a seventh stay: the form shows the seven')
+    pg.click(f'label[for="s-{SEVEN[6]["slug"]}"]')
+    unticked = not pg.is_checked(seventh) and until(pg, lambda: SEVEN[6]['slug'] not in pg.url)
+    pg.click(f'label[for="s-{SEVEN[6]["slug"]}"]')
+    check(unticked and pg.is_checked(seventh) and stored(pg) == before and pg.inner_text('[data-list-status]') == ''
+          and until(pg, lambda: SEVEN[6]['slug'] in pg.url),
+          "the link's stay unticked and ticked again: it is back, and the list keeps its six and its day")
+    pg.reload()
+    check(until(pg, lambda: pg.is_checked(seventh)) and len(checked_stays(pg)) == 7 and stored(pg) == before, 'and after a reload')
+
     # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
     put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
     pg.goto(BASE + '/enquire/')
@@ -466,6 +483,46 @@ with sync_playwright() as pw:
     other.locator(f'.page-head {keep(HOTEL["slug"])}').click()
     check(until(pg, lambda: not pg.is_checked(f'#s-{HOTEL["slug"]}')), 'after that jump and a reload, a stay removed elsewhere is unticked too')
     other.close()
+
+    # ---- a house's own link while the list holds its collection whole: the collection leaving the list elsewhere
+    #      leaves on the form the house the link asked for, and its collection with it
+    put(pg, [{'stay': COLL['slug']}])
+    pg.goto(BASE + f'/stay/{COLL["slug"]}/')
+    pg.locator(f'a[href*="house={quote(HOUSE)}"]').first.click()
+    pg.wait_for_url('**/enquire/**')
+    check(pg.is_checked(f'#s-{COLL["slug"]}') and ticked_house(pg, HOUSE) and note_of(pg) == 'From your list: 1 stay.',
+          f'"Enquire about this chalet" on {HOUSE}, its collection in the list: the collection and the house are ticked')
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{COLL["slug"]}/')
+    other.locator(f'.page-head {keep(COLL["slug"])}').click()
+    check(until(pg, lambda: note_of(pg) == '') and pg.is_checked(f'#s-{COLL["slug"]}') and ticked_house(pg, HOUSE),
+          'the collection taken out of the list elsewhere: the house the link asked for stays ticked, with its collection')
+    other.close()
+    pg.reload()
+    check(until(pg, lambda: pg.is_checked(f'#s-{COLL["slug"]}') and ticked_house(pg, HOUSE)), 'and after a reload')
+
+    # ---- Back from Where to stay, after a change there: the entry shown takes the form as it is, so a reload keeps it
+    put(pg, [{'stay': HOTEL['slug']}])
+    pg.goto(BASE + f'/enquire/?stay={OTHER_HOTEL["slug"]}')
+    until(pg, lambda: HOTEL['slug'] in pg.url)
+    pg.click('[data-list-link]')
+    pg.click(f'label[for="s-{OTHER_HOTEL["slug"]}"]')
+    until(pg, lambda: OTHER_HOTEL['slug'] not in pg.url)
+    pg.go_back()
+    check(until(pg, lambda: not pg.url.endswith('#g-stay') and OTHER_HOTEL['slug'] not in pg.url and HOTEL['slug'] in pg.url),
+          f'Back from the jump: the address shown follows the form, without the stay unticked after the jump ({pg.url.split("?")[-1]})')
+    pg.reload()
+    check(until(pg, lambda: checked_stays(pg) == [HOTEL['slug']]), f'and a reload brings back the form as it was left ({checked_stays(pg)})')
+    put(pg, [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}])
+    pg.goto(BASE + '/enquire/')
+    until(pg, lambda: 'stay=' in pg.url)
+    pg.click('[data-list-link]')
+    pg.evaluate('document.getElementById("enquiry").dispatchEvent(new CustomEvent("everflow:sent"))')
+    pg.go_back()
+    until(pg, lambda: not pg.url.endswith('#g-stay'))
+    pg.reload()
+    check(until(pg, lambda: checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']])),
+          f'sent after the jump, then Back and a reload: the stays just sent are still ticked ({checked_stays(pg)})')
 
     # ---- sent straight from the page (the Worker, another pull request): the list has done its work
     put(pg, [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}])

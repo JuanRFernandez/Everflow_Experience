@@ -393,6 +393,7 @@
        less the list's own stays, which an address can carry too (a language link, a reload of a page without a note) */
     var known = readList();
     var linked = entries(past.link) || picks().filter(function (k) { return !has(known, k); });
+    var fromLink = linked.slice();  // as the page opened: unticked and ticked again, the link's own needs no room in the list
     var applied = (entries(past.list) || []).filter(boxOf);  // what the list has ticked here
     var gone = [];  // what the list has unticked: restoring the form after Back, the browser may tick it again
     var listNote = $('[data-list-note]', form);
@@ -404,6 +405,8 @@
     function letGo(k) {  // untick a stay that has left the list, unless the link brought it
       var b = boxOf(k);
       if (!b || !b.checked || has(linked, k)) return false;
+      // a whole collection that leaves the list stays, with its houses, while the link asked for one of them
+      if (!k.house && linked.some(function (x) { return x.stay === k.stay; })) return false;
       b.checked = false;
       var s = k.house ? stayOf(b) : b;
       var others = houses.filter(function (h) { return h.checked && h.getAttribute('data-stay') === s.value; });
@@ -451,6 +454,7 @@
         if (has(items, k)) return;
         next = items.filter(function (x) { return x.stay !== k.stay || !x.house === !k.house; });  // a house takes its collection's place
         if (next.length >= LIST_MAX) {  // the list holds six, as one enquiry does: the box is refused, as the button is
+          if (has(fromLink, k)) { if (!has(linked, k)) linked.push(k); return; }  // unless the link brought it
           box.checked = false;
           tellList('full');
           return;
@@ -513,8 +517,10 @@
       }
       langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
     }
-    // a jump within the page (the header's list link, the skip link) opens a history entry of its own: it gets the note
-    window.addEventListener('hashchange', function () { write(true); });
+    /* a jump within the page (the header's list link, the skip link) opens a history entry of its own, and Back or
+       Forward between such entries keeps the form as it is: the entry shown gets the form's address and note at once.
+       popstate comes in each of these cases; hashchange only when the two addresses differ in the part after # alone */
+    window.addEventListener('popstate', function () { write(true); });
 
     function ages() {  // the ages, once there are children
       var n = parseInt(field('children'), 10);
