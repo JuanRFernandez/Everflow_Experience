@@ -393,7 +393,10 @@
        less the list's own stays, which an address can carry too (a language link, a reload of a page without a note) */
     var known = readList();
     var linked = entries(past.link) || picks().filter(function (k) { return !has(known, k); });
-    var fromLink = linked.slice();  // as the page opened: unticked and ticked again, the link's own needs no room in the list
+    /* as the page opened: unticked and ticked again, the link's own needs no room in the list. An address never brings
+       a whole collection and one of its houses (the form then asks for the house); the history entry holds both when,
+       with the list full, one house narrowed the link's collection here: that house was taken, it is not the link's own */
+    var fromLink = linked.filter(function (k) { return !k.house || !has(linked, { stay: k.stay }); });
     var applied = (entries(past.list) || []).filter(boxOf);  // what the list has ticked here
     var gone = [];  // what the list has unticked: restoring the form after Back, the browser may tick it again
     var sentHere = false;  // sent from this page: the form and the list no longer follow each other
@@ -446,11 +449,12 @@
     }
     syncList();
     function keepList(box) {  // a stay ticked or unticked by the visitor goes into the list or out of it, while there is one
-      if (sentHere) return;  // what is left in the list waits for the next enquiry
-      var k = entryOf(box), items = readList(), next;
+      var k = entryOf(box);
       function mine(x) { return box.name === 'house' ? !sameStay(x, k) : x.stay !== k.stay; }  // a collection takes its houses along
       gone = gone.filter(function (x) { return !sameStay(x, k); });  // the visitor's own choice now
       if (!box.checked) linked = linked.filter(mine);  // unticked by the visitor: no longer what the link asks for either
+      if (sentHere) return;  // sent: what is left in the list waits for the next enquiry
+      var items = readList(), next;
       if (!items.length) return;  // the form alone keeps nothing
       if (box.checked) {
         if (has(items, k)) return;

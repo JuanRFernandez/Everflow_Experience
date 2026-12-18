@@ -409,6 +409,22 @@ with sync_playwright() as pw:
     pg.reload()
     check(until(pg, lambda: ticked_house(pg, HOUSE)) and not ticked_house(pg, second) and stored(pg) == before, 'and after a reload, the one house')
 
+    def refused_again(one, another, when):
+        """The one house unticked, another ticked in its place, then the first ticked again: refused, as without a reload."""
+        pg.click(house_label(pg, one))
+        pg.click(house_label(pg, another))
+        pg.click(house_label(pg, one))
+        check(ticked_house(pg, another) and not ticked_house(pg, one) and stored(pg) == before
+              and pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.',
+              f'{when}: the one house unticked, another ticked in its place, then the first again: refused (a house taken this '
+              f'way never becomes the link\'s own)')
+
+    refused_again(HOUSE, second, 'after a reload')
+    until(pg, lambda: 'house=' + quote(second) in pg.url and 'house=' + quote(HOUSE) not in pg.url)  # the history entry written
+    pg.reload()
+    until(pg, lambda: ticked_house(pg, second))
+    refused_again(second, HOUSE, 'after a second reload')
+
     # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
     put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
     pg.goto(BASE + '/enquire/')
@@ -614,6 +630,32 @@ with sync_playwright() as pw:
     sent_now({'stays': [{'stay': COLL['slug'], 'house': second}], 'destinations': [COLL['place']]})
     check(stored(pg) is None and ticked_house(pg, second),
           f'a house sent: the whole collection, kept meanwhile in place of its houses, leaves the list with it ({stored(pg)})')
+    put(pg, [{'stay': COLL['slug']}])
+    pg.goto(BASE + '/enquire/')
+    other.locator(keep(COLL['slug'], HOUSE)).click()  # in the list, the house takes the place of its whole collection
+    until(pg, lambda: ticked_house(pg, HOUSE))
+    sent_now({'stays': [{'stay': COLL['slug']}], 'destinations': [COLL['place']]})
+    check(stored(pg) is None and pg.is_checked(f'#s-{COLL["slug"]}') and not ticked_house(pg, HOUSE),
+          f'the whole collection sent: a house of it, kept meanwhile in its place, leaves the list with it ({stored(pg)})')
+    other.close()
+    pg.evaluate(f'localStorage.removeItem("{KEY}")')
+
+    # ---- a stay the link brought, unticked on the form sent: no longer the link's, in this page's history entry too.
+    #      Kept in the list later and the page loaded again, the list ticks it, and unticks it when it leaves the list
+    put(pg, [{'stay': HOTEL['slug']}])
+    pg.goto(BASE + f'/enquire/?stay={WHOLE["slug"]}')
+    sent_now({'stays': [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}], 'destinations': sorted({HOTEL['place'], WHOLE['place']})})
+    pg.click(f'label[for="s-{WHOLE["slug"]}"]')
+    check(until(pg, lambda: pg.evaluate('history.state && history.state.link') == []) and stored(pg) is None,
+          "a stay the link brought, unticked on the form sent: the history entry no longer holds it as the link's; the list stays empty")
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{WHOLE["slug"]}/')
+    other.locator(f'.page-head {keep(WHOLE["slug"])}').click()
+    pg.reload()
+    ticked = until(pg, lambda: pg.is_checked(f'#s-{WHOLE["slug"]}') and note_of(pg) == 'From your list: 1 stay.')
+    other.locator(f'.page-head {keep(WHOLE["slug"])}').click()
+    check(ticked and until(pg, lambda: not pg.is_checked(f'#s-{WHOLE["slug"]}')) and stored(pg) is None,
+          'kept in the list later and the page loaded again: the list ticks it, and unticks it when it leaves the list')
     other.close()
     pg.evaluate(f'localStorage.removeItem("{KEY}")')
 
