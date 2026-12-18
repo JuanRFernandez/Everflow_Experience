@@ -600,19 +600,29 @@ with sync_playwright() as pw:
           f'in forced colours (high contrast) the notice keeps a visible border ({edge})')
     ctx.close()
 
-    # ---- a touch screen keeps the hover after a tap: a stay just let go must not look kept
+    # ---- a phone keeps the hover on a button after a tap: a stay just let go must not look kept. Not every test browser
+    #      keeps it (on Linux the headless shell does not), so the hover is held on here, as a phone holds it
     ctx = browser.new_context(viewport={'width': 390, 'height': 800}, is_mobile=True, has_touch=True, device_scale_factor=2)
     pg = ctx.new_page()
     pg.goto(BASE + '/stay/')
+    check(pg.evaluate('matchMedia("(hover: none)").matches'), 'a touch screen: no hover to rely on, (hover: none)')
     tapped = pg.locator(keep(HOTEL['slug'])).first
     tapped.scroll_into_view_if_needed()
     tapped.tap()
     tapped.tap()
+    cdp = ctx.new_cdp_session(pg)
+    cdp.send('DOM.enable')
+    cdp.send('CSS.enable')
+    node = cdp.send('DOM.querySelector', {'nodeId': cdp.send('DOM.getDocument', {'depth': 0})['root']['nodeId'],
+                                          'selector': keep(HOTEL['slug'])})['nodeId']
+    cdp.send('CSS.forcePseudoState', {'nodeId': node, 'forcedPseudoClasses': ['hover']})
+
     def look():
         return tapped.evaluate('b => [b.matches(":hover"), getComputedStyle(b).backgroundColor]')
     pg.wait_for_timeout(400)  # past the colour's transition
     check(until(pg, lambda: look() == [True, 'rgba(0, 0, 0, 0)'], 2) and not is_kept(tapped),
           f'touch screen, tapped twice: the button, still "hovered", looks as before, not kept ({look()})')
+    cdp.detach()
     ctx.close()
 
     # ---- on a phone the list's link closes the menu: on the enquiry page it only jumps to Where to stay, which the
