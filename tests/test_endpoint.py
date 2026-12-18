@@ -402,8 +402,9 @@ check(got == {'slow': 200, 'meanwhile': 200, 'after': 200} and kinds(catalog_rea
 # a usual read may bring Cloudflare's copy, up to five minutes old, even when it starts after a read past the caches:
 # the copy read past the caches is kept, whether the usual read ends before it or after it. For enquiry A the copy has
 # run out, and its read takes five minutes by the clock (jump), so that when C comes, 0.4 seconds after the read past
-# the caches started for A, C's copy has run out as well and C reads the catalog the usual way
-for case, slow in (('ends first', {'slow_fresh': 1.2}), ('ends last', {'slow_fresh': 0.5, 'skip': 1, 'slow_usual': 1.5})):
+# the caches started for A, C's copy has run out as well and C reads the catalog the usual way. A's read past the caches
+# takes a second or more: C comes well before it ends
+for case, slow in (('ends first', {'slow_fresh': 1.2}), ('ends last', {'slow_fresh': 1.0, 'skip': 1, 'slow_usual': 1.5})):
     got.clear()
     answering.update(slow)
     configure(advance=301, jump=301)
@@ -542,6 +543,26 @@ took = time.monotonic() - started
 configure(delay=0)
 check(status == 200 and json.loads(text)['ok'] is True and len(posts()) == before + 1 and 2.9 < took < 6,
       f'the catalog took 26 seconds by the clock, the spreadsheet 3: the spreadsheet still has its 25 seconds, and its answer comes through ({took:.1f} s)')
+# a spreadsheet that answers after the Worker's 25 seconds: the Worker stops waiting and answers unavailable. The
+# Worker host cuts the wait to one second (its only timer of 25 seconds); the spreadsheet answers after three
+configure(cut=1000, delay=3000)
+before = len(posts())
+started = time.monotonic()
+status, _, text = call('POST', example)
+took = time.monotonic() - started
+configure(cut=0, delay=0)
+check(status == 502 and json.loads(text) == {'ok': False, 'error': 'unavailable'} and len(posts()) == before + 1 and 0.9 < took < 2.5,
+      f'a spreadsheet that answers after the Worker\'s 25 seconds (cut here to one): 502 unavailable, the enquiry having '
+      f'reached it once ({took:.1f} s)')
+time.sleep(2.2)  # the stand-in's three seconds end, with no one waiting for its answer
+
+
+def number(pattern, text):
+    """The number a pattern finds in a text, digit separators allowed; None when it finds none."""
+    m = re.search(pattern, text, re.M)
+    return int(m.group(1).replace('_', '')) if m else None
+
+
 # the form waits longer than the Worker can take: the spreadsheet's wait, a usual read of the catalog, then a read past
 # the caches or the wait for another's (50 looks, 50 ms apart), with seconds to spare; the guide says the same
 with open(os.path.join(ROOT, 'worker', 'enquiry.mjs'), encoding='utf-8') as f:
@@ -550,11 +571,11 @@ with open(os.path.join(ROOT, 'assets', 'js', 'everflow.js'), encoding='utf-8') a
     page_code = f.read()
 with open(os.path.join(ROOT, 'docs', 'ENQUIRY_ENDPOINT.md'), encoding='utf-8') as f:
     guide = ' '.join(f.read().split())
-spreadsheet, catalog_wait = (int(re.search(rf'^const {k} = (\d+);', worker_code, re.M).group(1)) for k in ('WAIT', 'READ_WAIT'))
-looks = re.search(r'reading\(\) && i < (\d+); i \+= 1\) await pause\((\d+)\)', worker_code)
-form_waits = [int(x) for x in re.findall(r'if \(mine === attempt\) \{ attempt\+\+; failed\(\); \} \}, (\d+)\);', page_code)]
-check(spreadsheet == 25000 and form_waits == [35000] and looks
-      and spreadsheet + catalog_wait + max(catalog_wait, int(looks[1]) * int(looks[2])) + 3000 <= form_waits[0]
+spreadsheet, catalog_wait = number(r'^const WAIT = ([\d_]+);', worker_code), number(r'^const READ_WAIT = ([\d_]+);', worker_code)
+looks = re.search(r'reading\(\) && (\w+) < ([\d_]+); \1 \+= 1\) await pause\(([\d_]+)\)', worker_code)
+form_waits = [int(x.replace('_', '')) for x in re.findall(r'if \(mine === attempt\) \{ attempt\+\+; failed\(\); \} \}, ([\d_]+)\);', page_code)]
+check(spreadsheet == 25000 and catalog_wait is not None and looks is not None and form_waits == [35000]
+      and spreadsheet + catalog_wait + max(catalog_wait, int(looks[2].replace('_', '')) * int(looks[3].replace('_', ''))) + 3000 <= form_waits[0]
       and 'The Worker waits at most 25 seconds for the spreadsheet, and takes at most about 30 in all, the catalog included. '
           'The form waits 35, so the Worker\'s answer always comes first.' in guide,
       f'the form waits 35 seconds, more than the Worker can take, as the guide says ({spreadsheet}, {catalog_wait}, {form_waits})')
@@ -735,6 +756,16 @@ with sync_playwright() as pw:
               and focused in (field, field.replace('f-', '').replace('g-', '')), f'{what}: said by the field, nothing sent ({focused})')
         if field.startswith('g-'):
             check(described_as(pg.locator(f'#{field}'), said), f'{what}: a screen reader reads the error with the group')
+            # another field changed by hand leaves the group's error; a script that unticks a box of the group and says
+            # so with a change event on the form itself (the visitor's list does) takes it away, as an untick by hand does
+            pg.click('#f-flexible')
+            kept = pg.is_visible(f'#{field}-error') and pg.get_attribute(f'#{field}', 'aria-invalid') == 'true'
+            pg.evaluate("""(id) => { document.querySelector('#' + id + ' input:checked').checked = false;
+                                     document.getElementById('enquiry').dispatchEvent(new Event('change')); }""", field)
+            check(kept and pg.is_hidden(f'#{field}-error') and pg.text_content(f'#{field}-error') == ''
+                  and pg.get_attribute(f'#{field}', 'aria-invalid') == 'false',
+                  f'{what}: the error stays when another field changes, and goes when a script unticks one and says so with a '
+                  f'change event on the form')
 
     # not taken, whatever the reason: e-mail and WhatsApp are one click away, with the message ready
     for how, setup, reached in (('refused by the Worker', lambda: configure(MIN_SECONDS='60'), 0),

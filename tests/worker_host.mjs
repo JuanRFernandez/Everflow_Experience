@@ -15,8 +15,9 @@
    EXEC_URL, RELAY_KEY, answer, what the stand-in answers next: "ok", "error:<code>", "html" (a page, not JSON) or
    "down" (the connection drops), delay, milliseconds the stand-in waits before it answers, advance, seconds the clock
    (Date.now) moves on (back, when negative), so the Worker's copy of the catalog grows old without a wait, jump,
-   seconds the clock moves on while the Worker reads the catalog next, as if that read took so long, and stuck: the
-   next read past the caches never ends, as on Cloudflare one whose request was cancelled. */
+   seconds the clock moves on while the Worker reads the catalog next, as if that read took so long, stuck: the
+   next read past the caches never ends, as on Cloudflare one whose request was cancelled, and cut, milliseconds the
+   Worker's wait for the spreadsheet (its 25 seconds, the only timer of that length) lasts instead, while set: 0 ends it. */
 import http from 'node:http';
 import worker from '../worker/enquiry.mjs';
 
@@ -26,7 +27,9 @@ Date.now = () => realNow() + ahead;
 
 const site = process.argv[2];
 const KEY = 'test-relay-key-0123456789abcdef0123456789abcdef';
-const state = { limit: 1000, count: 0, answer: 'ok', next: 1, delay: 0, jump: 0, stuck: false };
+const state = { limit: 1000, count: 0, answer: 'ok', next: 1, delay: 0, jump: 0, stuck: false, cut: 0 };
+const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+AbortSignal.timeout = (ms) => realTimeout(state.cut && ms === 25000 ? state.cut : ms);  // the spreadsheet's 25 seconds, cut
 const relayed = { posts: [], followed: [], catalog: [], kept: 0 };
 const ctx = { waitUntil(p) { relayed.kept += 1; Promise.resolve(p).catch(() => {}); } };  // as the Workers runtime's, without the cancelling
 const env = {
@@ -110,6 +113,7 @@ const server = http.createServer(async (req, res) => {
     if ('delay' in patch) state.delay = patch.delay;
     if ('jump' in patch) state.jump = patch.jump;
     if ('stuck' in patch) state.stuck = Boolean(patch.stuck);
+    if ('cut' in patch) state.cut = patch.cut;
     for (const k of ['MIN_SECONDS', 'EXEC_URL', 'RELAY_KEY']) if (k in patch) env[k] = patch[k];
     res.writeHead(204);
     res.end();

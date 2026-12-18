@@ -478,6 +478,12 @@
     });
     from.addEventListener('input', function () { if (to.getAttribute('aria-invalid') === 'true') flag(to, ''); });  // the order may be right now
     boxes('reply').forEach(function (b) { b.addEventListener('change', function () { flag(form.elements.phone, ''); }); });
+    /* a script that ticks or unticks boxes says so with a change event on the form itself (the visitor's list does, when
+       it changes in another tab): a group's error goes, as with a box ticked or unticked by hand */
+    form.addEventListener('change', function (ev) {
+      if (ev.target !== form) return;
+      checked.forEach(function (id) { var el = $('#' + id); if (el.tagName === 'FIELDSET' && el.getAttribute('aria-invalid') === 'true') flag(el, ''); });
+    });
 
     var fallback = $('#mail-fallback'), copyBox = $('#f-copy'), copyButton = $('#copy-message');
     var LIMIT = 1800;  // a longer mailto link is cut or refused by some e-mail apps (Outlook for Windows)
