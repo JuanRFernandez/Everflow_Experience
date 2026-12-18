@@ -25,7 +25,7 @@ the sources, `_site/` is the build.
 │   └── legal/                 # Impressum and Datenschutz texts (German / English)
 ├── assets/
 │   ├── css/everflow.css       # the one stylesheet (tokens in :root)
-│   ├── js/everflow.js         # menu, galleries (a photo opens large), stay filters, enquiry form, click-to-load map, home video
+│   ├── js/everflow.js         # menu, galleries (a photo opens large), stay filters, the visitor's list, enquiry form, click-to-load map, home video
 │   ├── fonts/                 # Playfair Display + Public Sans, self-hosted (SIL OFL)
 │   ├── vendor/leaflet/        # Leaflet 1.9.4 (BSD-2), loaded only after "Open the interactive map"
 │   ├── img/                   # WebP files written by scripts/photos.py
@@ -69,9 +69,12 @@ the sources, `_site/` is the build.
    languages, time zones, no script), `test_guides.py` the guides in three languages, `test_stay.py`
    "Where to stay", `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
    Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
-   the stay pages) and the way it takes, from the catalog to a filled-in form, `test_endpoint.py`
-   the form sending straight to the Worker, which Node runs locally for it with a stand-in for the
-   enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
+   the stay pages) and the way it takes, from the catalog to a filled-in form, `test_shortlist.py` the
+   visitor's list ("Add to my enquiry": the buttons, the header count, the form filled in from the
+   list and back, six stays at most, the 30 days, what the browser stores, the notice, the phone's
+   menu, a touch screen), `test_endpoint.py` the form sending straight to the Worker, which Node runs
+   locally for it with a stand-in for the enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or
+   later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -196,16 +199,21 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   from this repo; a Content-Security-Policy on every page enforces it in the browser. The only
   external request is the map tiles (OpenStreetMap), and only after the visitor clicks "Open the
   interactive map"; the map shown first is drawn from Natural Earth data and served from this repo. No cookies, no tracking, no cookie banner.
+  The one thing the site keeps in the browser is the visitor's list ("Add to my enquiry", localStorage): only the
+  stays and the day of the last change, no identifier, at most six (on the form as on the buttons), deleted after
+  30 days without a change (privacy policy 3.2). The enquiry form follows it while it exists and never starts one
+  by itself; a stay that is no longer on the site leaves it when the form opens. The enquiry page's history entry
+  (history.state) notes which ticks the link brought and which the list did, so a reload or Back keeps them apart.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
   photos a partner gave us. `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
-  e-mail or WhatsApp with the message ready; nothing is stored. Once the Worker in `worker/` is
-  switched on, the form sends the enquiry through it to our enquiry spreadsheet; the Worker keeps
-  nothing (docs/ENQUIRY_ENDPOINT.md). `scripts/check.py` fails on a price, or on booking,
-  reservation or payment wording (in the text, in labels and alt texts, in the script's texts
-  and in the Worker's).
+  e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser.
+  Once the Worker in `worker/` is switched on, the form sends the enquiry through it to our enquiry
+  spreadsheet; the Worker keeps nothing (docs/ENQUIRY_ENDPOINT.md). `scripts/check.py` fails on a
+  price, or on booking, reservation or payment wording (in the text, in labels and alt texts, in the
+  script's texts and in the Worker's).
 - **Legal pages stay current.** A change of address, tax status, tool or provider goes into
   `content/legal/` together with a new date in `content/site.json`.
 - **The repository is public, the hotel library is not.** The material the partners sent, its

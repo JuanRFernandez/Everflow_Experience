@@ -39,7 +39,8 @@
       set(false);
       if (inside) toggle.focus();  // never pulls the focus out of a form field
     });
-    $$('#site-nav a').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
+    // a link chosen closes the menu: on the enquiry page the list's link only jumps to Where to stay, which it would cover
+    $$('#site-nav a, [data-list-link]').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
   }
 
   /* ---------- the language menu: a <details>; it also closes on Escape, on a click elsewhere and when the focus
@@ -157,6 +158,103 @@
     });
   }
 
+  /* ---------- the visitor's list for one enquiry ("Add to my enquiry"): the stays they keep, in this browser only
+     (localStorage, no cookie), until the enquiry page fills them in. It holds the stays and the day of the last change,
+     nothing else and no identifier; at most six stays, as one enquiry takes; on the first visit 30 days after the last
+     change it is deleted. Nothing of it leaves the browser unless the visitor sends the enquiry. ---------- */
+  var LIST_KEY = 'everflow-enquiry-list', LIST_MAX = 6, LIST_DAYS = 30;
+  var showList = function () {};  // set by initKeep: the buttons and the header follow the list
+  function localDay() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function listStore() {  // null where the browser keeps nothing (storage blocked): then there is no list at all
+    try { var s = window.localStorage; s.getItem(LIST_KEY); return s; } catch (err) { return null; }
+  }
+  function sameStay(x, y) { return x.stay === y.stay && (x.house || '') === (y.house || ''); }
+  function has(items, k) { return items.some(function (x) { return sameStay(x, k); }); }
+  function readList() {
+    var s = listStore(), data = null;
+    if (!s) return [];
+    try { data = JSON.parse(s.getItem(LIST_KEY) || 'null'); } catch (err) { data = null; }
+    if (!data) { s.removeItem(LIST_KEY); return []; }
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(data.day || '') ? Date.parse(data.day) : NaN;
+    var age = (Date.parse(localDay()) - day) / 864e5;  // in days: a little below 0 when the visitor has crossed time zones since
+    if (!Array.isArray(data.stays) || !(age >= -2 && age < LIST_DAYS)) {  // 30 days without a change, or a day no clock can have meant
+      s.removeItem(LIST_KEY);
+      return [];
+    }
+    var out = [];
+    data.stays.forEach(function (x) {  // only what a button of this site writes: a stay's slug and a house's name
+      if (!x || typeof x.stay !== 'string' || !/^[a-z0-9-]{1,80}$/.test(x.stay)) return;
+      var item = typeof x.house === 'string' && x.house && x.house.length <= 100 ? { stay: x.stay, house: x.house } : { stay: x.stay };
+      if (out.length < LIST_MAX && !has(out, item)) out.push(item);
+    });
+    // a collection is asked for as a whole or by its houses, as on the form: its houses stand for it
+    return out.filter(function (x) { return x.house || !out.some(function (y) { return y.stay === x.stay && y.house; }); });
+  }
+  function writeList(items) {  // true once the browser has stored it
+    var s = listStore();
+    if (!s) return false;
+    try {
+      if (items.length) s.setItem(LIST_KEY, JSON.stringify({ day: localDay(), stays: items.slice(0, LIST_MAX) }));
+      else s.removeItem(LIST_KEY);
+      return true;
+    } catch (err) { return false; }  // the browser refused to store it (full): the list stays as it was
+  }
+  var noticeHiding = null;
+  function tellList(key, vars) {  // the short notice of what changed (role=status: read out), long enough to read it
+    var notice = $('[data-list-status]');
+    if (!notice) return;
+    var s = notice.getAttribute('data-' + key) || '';
+    Object.keys(vars || {}).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+    notice.textContent = s;
+    notice.classList.add('is-shown');
+    document.documentElement.classList.add('is-telling');  // meanwhile the keyboard's focus is kept clear of it (CSS)
+    window.clearTimeout(noticeHiding);
+    noticeHiding = window.setTimeout(function () {
+      notice.classList.remove('is-shown');
+      document.documentElement.classList.remove('is-telling');
+      // once it has faded, its text goes too: a screen reader must not come across it later, no longer true
+      noticeHiding = window.setTimeout(function () { notice.textContent = ''; }, 300);
+    }, Math.max(5000, s.length * 90));
+  }
+
+  /* the buttons on the stays and the count in the header. A button's label says what it does now ("Add to my enquiry",
+     "✓ In my enquiry"), so it carries no aria-pressed: a toggle's name must not change (WAI-ARIA Authoring Practices). */
+  function initKeep() {
+    if (!listStore()) return;  // the buttons and the header link stay hidden
+    var buttons = $$('[data-keep]'), link = $('[data-list-link]');
+    function itemOf(b) {
+      var house = b.getAttribute('data-keep-house');
+      return house ? { stay: b.getAttribute('data-keep'), house: house } : { stay: b.getAttribute('data-keep') };
+    }
+    showList = function () {
+      var items = readList();
+      buttons.forEach(function (b) {
+        b.classList.toggle('is-kept', has(items, itemOf(b)));
+        b.hidden = false;
+      });
+      if (!link) return;
+      link.hidden = !items.length;
+      $('[data-list-count]', link).textContent = items.length;
+      $('[data-list-stays]', link).textContent = ': ' + link.getAttribute(items.length === 1 ? 'data-one' : 'data-many').split('{n}').join(items.length);
+    };
+    buttons.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var items = readList(), mine = itemOf(b), name = $('.visually-hidden', b).textContent.replace(/^:\s*/, '');
+        if (has(items, mine)) {
+          if (writeList(items.filter(function (x) { return !sameStay(x, mine); }))) tellList('removed', { name: name });
+        } else {
+          // a house takes the place of its whole collection in the list, and the whole collection that of its houses
+          var rest = items.filter(function (x) { return x.stay !== mine.stay || !x.house === !mine.house; });
+          if (rest.length >= LIST_MAX) tellList('full');
+          else if (writeList(rest.concat([mine]))) tellList('added', { name: name });
+        }
+        showList();
+      });
+    });
+    window.addEventListener('storage', function (ev) { if (ev.key === LIST_KEY || ev.key === null) showList(); });  // another tab
+    showList();
+  }
+
   /* ---------- enquiry: the choices are linked, a link fills the form in (several values each:
      ?destination=zermatt,megeve&type=chalet&house=Chalet%20141&adults=2&date_from=2027-02-06; the contact after #,
      which never reaches a server), the address keeps the trip, and the message opens in the visitor's own e-mail app
@@ -164,6 +262,7 @@
   function initEnquiry() {
     var form = $('#enquiry');
     if (!form) return;
+    var past = history.state && typeof history.state === 'object' ? history.state : {};  // this page's history entry, after a reload or Back
     var status = $('#form-status');
     var endpoint = form.getAttribute('data-endpoint');  // set: the enquiry goes to our Worker; none: the e-mail app opens
     var words = {};  // the page's texts for the script, in its language
@@ -276,6 +375,147 @@
       var s = stayOf(h);
       if (s) { s.checked = true; toggleOf(s).setAttribute('aria-expanded', 'true'); }
     });
+    /* the visitor's list ("Add to my enquiry") adds its stays, with their destinations, to what the link brings. While a
+       list exists, a stay ticked or unticked here goes into it or out of it, one at a time; the form alone keeps nothing.
+       The form follows the list when it changes elsewhere (on another page before Back, in another tab), and this
+       page's history entry remembers which ticks the link brought and which the list did, for a reload or Back. */
+    function entryOf(box) { return box.name === 'house' ? { stay: box.getAttribute('data-stay'), house: box.value } : { stay: box.value }; }
+    function boxOf(k) {  // the box of a list entry here: one house, or a whole stay; none for one no longer on the site
+      if (!k.house) return stays.filter(function (s) { return s.value === k.stay; })[0];
+      return houses.filter(function (h) { return h.value === k.house && h.getAttribute('data-stay') === k.stay; })[0];
+    }
+    function entries(x) {  // the entries this page wrote into its history entry
+      return Array.isArray(x) ? x.filter(function (k) { return k && typeof k.stay === 'string' && (k.house === undefined || typeof k.house === 'string'); }) : null;
+    }
+    function picks() {  // what the form asks for: a whole stay, or the houses ticked in it
+      var narrowed = chosen('house').map(function (h) { return h.getAttribute('data-stay'); });
+      return chosen('stay').filter(function (s) { return narrowed.indexOf(s.value) < 0; }).concat(chosen('house')).map(entryOf);
+    }
+    /* what the link brought, which the list never unticks: from this page's history entry, or else from the address,
+       less the list's own stays, which an address can carry too (a language link, a reload of a page without a note) */
+    var known = readList();
+    var linked = entries(past.link) || picks().filter(function (k) { return !has(known, k); });
+    /* as the page opened: unticked and ticked again, the link's own needs no room in the list. An address never brings
+       a whole collection and one of its houses (the form then asks for the house); the history entry holds both when,
+       with the list full, one house narrowed the link's collection here: that house was taken, it is not the link's own */
+    var fromLink = linked.filter(function (k) { return !k.house || !has(linked, { stay: k.stay }); });
+    var applied = (entries(past.list) || []).filter(boxOf);  // what the list has ticked here
+    var gone = [];  // what the list has unticked: restoring the form after Back, the browser may tick it again
+    var sentHere = false;  // sent from this page: the form and the list no longer follow each other
+    var listNote = $('[data-list-note]', form);
+    function note() {
+      if (!listNote) return;
+      listNote.hidden = !applied.length;
+      if (applied.length) listNote.textContent = listNote.getAttribute(applied.length === 1 ? 'data-one' : 'data-many').split('{n}').join(applied.length);
+    }
+    function letGo(k) {  // untick a stay that has left the list, unless the link brought it
+      var b = boxOf(k);
+      if (!b || !b.checked || has(linked, k)) return false;
+      // a whole collection that leaves the list stays, with its houses, while the link asked for one of them
+      if (!k.house && linked.some(function (x) { return x.stay === k.stay; })) return false;
+      b.checked = false;
+      var s = k.house ? stayOf(b) : b;
+      var others = houses.filter(function (h) { return h.checked && h.getAttribute('data-stay') === s.value; });
+      if (!k.house) others.forEach(function (h) { h.checked = false; });  // a collection let go takes its houses with it
+      else if (others.length || has(linked, { stay: s.value })) return true;
+      else s.checked = false;  // the collection came with this house only
+      var t = toggleOf(s);
+      if (t) t.setAttribute('aria-expanded', 'false');
+      return true;
+    }
+    function syncList() {  // the form follows the list; true when a box changed
+      var kept = readList(), here = kept.filter(boxOf), changed = false;
+      if (here.length < kept.length && writeList(here)) showList();  // a stay or house no longer on the site leaves the list
+      gone = gone.filter(function (k) { return !has(here, k); });
+      applied.concat(gone).forEach(function (k) {
+        if (has(here, k) || !letGo(k)) return;
+        changed = true;
+        if (!has(gone, k)) gone.push(k);
+      });
+      here.forEach(function (k) {
+        var b = boxOf(k), s = k.house ? stayOf(b) : b;
+        if (!s.checked) {  // a stay new here brings its destination
+          s.checked = true;
+          changed = true;
+          dests.forEach(function (d) { if (d.value === s.getAttribute('data-place')) d.checked = true; });
+        }
+        if (k.house && !b.checked) {
+          b.checked = true;
+          changed = true;
+          toggleOf(s).setAttribute('aria-expanded', 'true');
+        }
+      });
+      applied = here;
+      note();
+      return changed;
+    }
+    syncList();
+    function keepList(box) {  // a stay ticked or unticked by the visitor goes into the list or out of it, while there is one
+      var k = entryOf(box);
+      function mine(x) { return box.name === 'house' ? !sameStay(x, k) : x.stay !== k.stay; }  // a collection takes its houses along
+      gone = gone.filter(function (x) { return !sameStay(x, k); });  // the visitor's own choice now
+      if (!box.checked) linked = linked.filter(mine);  // unticked by the visitor: no longer what the link asks for either
+      if (sentHere) return;  // sent: what is left in the list waits for the next enquiry
+      var items = readList(), next;
+      if (!items.length) return;  // the form alone keeps nothing
+      if (box.checked) {
+        if (has(items, k)) return;
+        next = items.filter(function (x) { return x.stay !== k.stay || !x.house === !k.house; });  // a house takes its collection's place
+        if (next.length >= LIST_MAX) {  // the list holds six, as one enquiry does: the box is refused, as the button is
+          // unless the link brought it, or brought its whole collection, of which this is the one house ticked
+          var own = has(fromLink, k) || (k.house && has(fromLink, { stay: k.stay }) &&
+            !houses.some(function (h) { return h !== box && h.checked && h.getAttribute('data-stay') === k.stay; }));
+          if (own) { if (!has(linked, k)) linked.push(k); return; }
+          box.checked = false;
+          tellList('full');
+          return;
+        }
+        next.push(k);
+      } else {
+        next = items.filter(mine);
+        if (next.length === items.length) return;  // it was not in the list: the list, and its day, stay as they were
+        var s = box.name === 'house' ? stayOf(box) : null;
+        if (s && s.checked && !has(next, { stay: s.value }) && !houses.some(function (h) { return h.checked && h.getAttribute('data-stay') === s.value; })) {
+          next.push({ stay: s.value });  // its last house unticked, the form asks for the whole collection: so does the list
+        }
+      }
+      if (writeList(next)) { applied = readList().filter(boxOf); showList(); note(); }
+    }
+    /* sent straight from this page: what was sent leaves the list, and the form shows what was sent. The event says
+       which stays and destinations those were; the list may have ticked more meanwhile (in another tab), and they stay
+       in it for the next enquiry. From then on the form no longer follows the list, nor the list the form */
+    form.addEventListener('everflow:sent', function (ev) {
+      var said = ev.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      var sent = entries(said.stays), places = Array.isArray(said.destinations) ? said.destinations : null;
+      var went = sent || picks();
+      sentHere = true;
+      if (sent) {
+        stays.forEach(function (s) {
+          var own = sent.filter(function (k) { return k.stay === s.value; });
+          s.checked = own.length > 0;
+          houses.forEach(function (h) { if (h.getAttribute('data-stay') === s.value) h.checked = has(own, entryOf(h)); });
+          var t = toggleOf(s);
+          if (t && !s.checked) t.setAttribute('aria-expanded', 'false');
+          if (t && own.some(function (k) { return k.house; })) t.setAttribute('aria-expanded', 'true');
+        });
+      }
+      if (places) dests.forEach(function (d) { d.checked = places.indexOf(d.value) >= 0; });
+      /* what the link brought and the form no longer shows is no longer the link's, in the history entry too: a stay
+         ticked again while the enquiry was on its way, taken without room in a full list, was not sent */
+      linked = linked.filter(function (k) { var b = boxOf(k); return b && b.checked; });
+      var kept = readList(), rest = kept.filter(function (k) {  // a whole collection sent covers its houses, and the other way
+        return !went.some(function (x) { return x.stay === k.stay && (!x.house || !k.house || x.house === k.house); });
+      });
+      if (rest.length < kept.length) writeList(rest);
+      applied = [];
+      gone = [];
+      showList();
+      note();
+      refresh(true);
+      write(true);  // and the history entry forgets what the list ticked
+      var listLink = $('[data-list-link]');
+      if (listLink) listLink.setAttribute('href', location.pathname);  // what is left in the list starts a new enquiry
+    });
     var yes = /^(1|true|yes)$/i;
     if (yes.test(params.get('advise') || '')) advise.checked = true;
     if (yes.test(params.get('flexible') || '')) flexible.checked = true;
@@ -295,32 +535,38 @@
         var v = c.get(k), el = form.elements[k];
         if (v) el.value = v.slice(0, el.maxLength > 0 ? el.maxLength : k === 'message' ? 4000 : 200);
       });
-      try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* the address keeps it */ }
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (err) { /* the address keeps it */ }
     }
 
     /* the address keeps the trip, never the contact or free text: a reload, the Back button or another language
-       (the language menu follows) find the same choices */
+       (the language menu follows) find the same choices; the history entry keeps where the stays came from */
     var langLinks = $$('.lang-list a').map(function (a) { return [a, a.getAttribute('href').split('?')[0]]; });
     var writing = null;
-    function write() {
+    function write(now) {  // a quarter of a second after the last change, or at once (true; an event passed in is not)
       window.clearTimeout(writing);
-      writing = window.setTimeout(function () {
-        var q = [];
-        ['destination', 'type', 'stay', 'interest'].forEach(function (k) { var v = values(k); if (v.length) q.push(k + '=' + v.join(',')); });
-        values('house').forEach(function (v) { q.push('house=' + encodeURIComponent(v)); });
-        if (advise.checked) q.push('advise=1');
-        if (iso.test(from.value)) q.push('date_from=' + from.value);
-        if (iso.test(to.value)) q.push('date_to=' + to.value);
-        if (flexible.checked) q.push('flexible=1');
-        ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) q.push(k + '=' + v); });
-        if (form.elements.reply.value === 'whatsapp') q.push('reply=whatsapp');
-        var s = q.length ? '?' + q.join('&') : '';
-        if (location.search !== s) {
-          try { history.replaceState(null, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
-        }
-        langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
-      }, 250);
+      if (now === true) put();
+      else writing = window.setTimeout(put, 250);
     }
+    function put() {
+      var q = [];
+      ['destination', 'type', 'stay', 'interest'].forEach(function (k) { var v = values(k); if (v.length) q.push(k + '=' + v.join(',')); });
+      values('house').forEach(function (v) { q.push('house=' + encodeURIComponent(v)); });
+      if (advise.checked) q.push('advise=1');
+      if (iso.test(from.value)) q.push('date_from=' + from.value);
+      if (iso.test(to.value)) q.push('date_to=' + to.value);
+      if (flexible.checked) q.push('flexible=1');
+      ['adults', 'children', 'rooms'].forEach(function (k) { var v = field(k); if (/^\d{1,3}$/.test(v)) q.push(k + '=' + v); });
+      if (form.elements.reply.value === 'whatsapp') q.push('reply=whatsapp');
+      var s = q.length ? '?' + q.join('&') : '', state = { link: linked, list: applied };
+      if (location.search !== s || JSON.stringify(history.state) !== JSON.stringify(state)) {
+        try { history.replaceState(state, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
+      }
+      langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
+    }
+    /* a jump within the page (the header's list link, the skip link) opens a history entry of its own, and Back or
+       Forward between such entries keeps the form as it is: the entry shown gets the form's address and note at once.
+       popstate comes in each of these cases; hashchange only when the two addresses differ in the part after # alone */
+    window.addEventListener('popstate', function () { write(true); });
 
     function ages() {  // the ages, once there are children
       var n = parseInt(field('children'), 10);
@@ -350,12 +596,13 @@
           var t = toggleOf(s);
           if (t) t.setAttribute('aria-expanded', 'false');
         }
+        keepList(s);
         refresh(false);
         write();
       });
     });
     houses.forEach(function (h) {
-      h.addEventListener('change', function () { var s = stayOf(h); if (h.checked && s) s.checked = true; refresh(false); write(); });
+      h.addEventListener('change', function () { var s = stayOf(h); if (h.checked && s) s.checked = true; keepList(h); refresh(false); write(); });
     });
     $$('.house-toggle', form).forEach(function (t) {
       t.addEventListener('click', function () {
@@ -378,7 +625,13 @@
     ages();
     phoneNeeded();
     limits();
-    if (location.search) write();  // a value the page does not know, or free text, leaves the address
+    if (location.search || applied.length) write();  // a value the page does not know, or free text, leaves the address
+    function follow() {  // the form follows the list, and says so: a change event on the form itself, which does not bubble
+      if (sentHere) { showList(); return; }  // a form sent shows what was sent
+      if (syncList()) { refresh(true); write(); form.dispatchEvent(new Event('change')); }
+    }
+    window.addEventListener('pageshow', function () { follow(); gone = []; });  // Back: the page as it was, or the form restored
+    window.addEventListener('storage', function (ev) { if (ev.key === LIST_KEY || ev.key === null) follow(); });  // another tab
 
     /* the stays chosen, as [stay, house or null]: a collection's chosen houses one by one; a ticked house counts even
        when its collection was not ticked with it (set by a script) */
@@ -861,6 +1114,7 @@
     initLightbox();
     window.addEventListener('load', initVideo);  // the video waits for the page
     initWhatsAppLinks();
+    initKeep();
     initEnquiry();
     initMap();
     initStayFilters();
