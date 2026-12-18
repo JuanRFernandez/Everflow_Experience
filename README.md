@@ -42,7 +42,9 @@ the sources, `_site/` is the build.
 │   ├── library.py             # the hotel library (local tool, see CLAUDE.md)
 │   └── library.example.json   # the shape of library.local.json (the local paths of the hotel library)
 ├── tests/                     # browser tests (Playwright): python tests/run.py
+├── worker/                    # the enquiry form's Cloudflare Worker, relay to our enquiry spreadsheet (enquiry.mjs, wrangler.toml); off until deployed
 ├── docs/HOTEL_MATERIAL.md     # which partners are shown, on which basis, with which credit
+├── docs/ENQUIRY_ENDPOINT.md   # how to switch the Worker on (and off), and what it keeps
 ├── .github/workflows/site.yml # lint, build, check, test on every pull request; build and deploy on master
 ├── requirements-dev.txt       # the tools: Playwright, ruff, Pillow, pypdf
 ├── pyproject.toml             # the lint settings
@@ -70,7 +72,9 @@ the sources, `_site/` is the build.
    the stay pages) and the way it takes, from the catalog to a filled-in form, `test_shortlist.py` the
    visitor's list ("Add to my enquiry": the buttons, the header count, the form filled in from the
    list and back, six stays at most, the 30 days, what the browser stores, the notice, the phone's
-   menu, a touch screen); every page suite ends with a sideways-scroll check at 320 to 1440 px.
+   menu, a touch screen), `test_endpoint.py` the form sending straight to the Worker, which Node runs
+   locally for it with a stand-in for the enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or
+   later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -158,7 +162,10 @@ page carries schema.org data in its language, saying only what that page shows: 
 `LodgingBusiness` (a house of apartments) in its destination, or for a collection the list of its
 houses (`House`, `Apartment`) with the figures, labels and text of their cards, since a collection is
 no business of that name; a photo carries the credit line the page shows under it (`creditText`).
-The home page carries the `TravelAgency`. None of it gives a price:
+The home page carries the `TravelAgency`. Once the form's Worker is switched on (`"endpoint"` in
+`content/site.json`, docs/ENQUIRY_ENDPOINT.md), llms.txt and the catalog also say how an agent sends the
+enquiry itself as JSON, in the data contract v2 of our enquiry spreadsheet (`ENQUIRY_V2` in `scripts/build.py`;
+the form sends the same). None of it gives a price:
 `scripts/check.py` fails on a price or offer in the schema.org data and in the catalog, and when the
 catalog's values are not exactly those of the form.
 
@@ -202,9 +209,11 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
   photos a partner gave us. `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
-  e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser. `scripts/check.py` fails on a
-  price, or on booking, reservation or payment wording (in the text, in labels and alt texts,
-  and in the script's texts).
+  e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser.
+  Once the Worker in `worker/` is switched on, the form sends the enquiry through it to our enquiry
+  spreadsheet; the Worker keeps nothing (docs/ENQUIRY_ENDPOINT.md). `scripts/check.py` fails on a
+  price, or on booking, reservation or payment wording (in the text, in labels and alt texts, in the
+  script's texts and in the Worker's).
 - **Legal pages stay current.** A change of address, tax status, tool or provider goes into
   `content/legal/` together with a new date in `content/site.json`.
 - **The repository is public, the hotel library is not.** The material the partners sent, its
@@ -216,7 +225,8 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
 
 `python scripts/check.py` (also in GitHub Actions on every pull request and push to `master`):
 `_site/` is what the content gives (and carries `CNAME` and `.nojekyll`), every link, image and
-anchor resolves, nothing loads from another host, every page has one `<h1>` and labelled form
+anchor resolves, nothing loads from another host, every page carries the site's Content-Security-Policy
+(only the enquiry pages may also connect to the form's Worker, once it is set), every page has one `<h1>` and labelled form
 fields, images are under 950 KB without metadata, partner photos are credited, the sitemap is
 complete, every language version a page names exists, no text file holds a control character,
 and nothing internal is in the repository. It warns about texts without a translation and

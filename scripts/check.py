@@ -8,6 +8,8 @@ and in CI on every pull request.
  3. Nothing is loaded from a third-party host on page view: no <link>, <script>, <img>, <iframe>,
     <video>, <audio>, <source>, <object> or <embed> with an external URL, and no CSS @import /
     url(http...). Fonts and Leaflet are self-hosted; map tiles load only after "Open the interactive map".
+    Every page carries the site's Content-Security-Policy; only the enquiry pages may also connect to the
+    form's Worker, once content/site.json sets it.
  4. HTML tags are balanced; every page has one <main> and one <h1>, and its canonical address is its
     own; generated pages carry no inline style, script or event handler (the Content-Security-Policy
     forbids them); every form field has a label; every <img> has alt, width and height.
@@ -17,7 +19,8 @@ and in CI on every pull request.
     names); every credit is in the Impressum.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
-    description attributes, in the schema.org data and in the script's texts), no reserva, no form of pagar/pagamento and
+    description attributes, in the schema.org data and in the script's texts; in every language in the
+    Worker's own texts (its answers)), no reserva, no form of pagar/pagamento and
     no comisión/comissão on the Spanish and Portuguese pages, no buchen/Buchung (compounds and
     buchbar, umbuchen included), reservieren, bezahlen/Zahlung, Kaution, Stornierung or Provision on
     the German pages; no regional brand line; German quotes
@@ -25,8 +28,8 @@ and in CI on every pull request.
     accredited", in any language and on no page (it has an IATA TIDS code, which is not an accreditation).
  7. This repository is public: nothing of the hotel library is in it (local configuration, extracted
     text, facts files, our notes on a partner's website or offer, the permission register, internal
-    hotel documents), and no text file holds a Drive path, a local path, a Drive link or an e-mail
-    address other than the site's own.
+    hotel documents), and no text file holds a Drive path, a local path, a Drive link, the address of
+    the enquiry spreadsheet's web app (the Worker's secret) or an e-mail address other than the site's own.
  8. sitemap.xml lists exactly the pages that may be indexed; every language version a page names
     (hreflang) exists.
  9. The summary and the catalog for AI agents (llms.txt, api/catalog.json) follow the words of 6; the
@@ -108,18 +111,22 @@ DE_QUOTE = re.compile(r'„[^“"]{0,200}"')
 PRIVATE = re.compile(  # also our own notes on a partner's website or offer, which the library reads
     r'(^|/)(library\.local\.json|\.library/|assets/Hotels/|facts/)|(^|[/.])facts\.json$|permission[^/]*\.csv$'
     r'|_EFE_[^/]*-(?:Website-Facts|Offer-Text|Owner-Facts)_v\d+\.md$', re.I)
-TEXT = ('.html', '.css', '.js', '.md', '.json', '.yml', '.yaml', '.txt', '.py', '.svg', '.xml')
-INTERNAL = re.compile(  # a Drive folder of the team, a drive-letter path, a Drive link
-    r'\b\d\d_[A-Z][A-Z0-9_&-]{2,}|[A-Za-z]:[\\/](?![\\/ ])|(?i:my[ ]drive|meine[ ]ablage|(?:drive|docs|sheets)\.google\.com)')
+TEXT = ('.html', '.css', '.js', '.mjs', '.md', '.json', '.yml', '.yaml', '.toml', '.txt', '.py', '.svg', '.xml')
+INTERNAL = re.compile(  # a Drive folder of the team, a drive-letter path, a Drive link, the enquiry spreadsheet's web app
+    r'\b\d\d_[A-Z][A-Z0-9_&-]{2,}|[A-Za-z]:[\\/](?![\\/ ])|(?i:my[ ]drive|meine[ ]ablage|(?:drive|docs|sheets)\.google\.com)'
+    r'|script\.google\.com/(?:a/macros/[^/\s]+|macros)/s/[\w-]{20,}')  # its address is the Worker's secret EXEC_URL
 MAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}')
 CONTROL = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]')  # no text file holds one; a mangled escape would
 OWN_MAIL = {'info@everflowexperience.com'}  # an address meant to be public is added here, on purpose
 PLACEHOLDER_MAIL = re.compile(r'@example\.(?:org|com|net)$', re.I)  # the reserved domains the tests use for made-up guests
 IMG_MAX = 950 * 1024  # scripts/photos.py keeps 800 px under 180 KB, 1600 px under 480 KB, 2400 px under 900 KB
 LD = re.compile(r'<script type="application/ld\+json">(.*?)</script>', re.S)
+CSP_META = re.compile(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">')
 SALE = re.compile(r'price|offer', re.I)  # a schema.org property that would state a price or an offer for sale
 
 failures, warnings, referenced = [], [], set()
+if build.endpoint() and not build.endpoint().startswith('https://'):  # a local address is for the tests only
+    failures.append(f'content/site.json enquiry.endpoint: {build.endpoint()} is not an https address')
 
 
 def strings(x):
@@ -340,6 +347,12 @@ for page in PAGES:
     if build.MARK in text:
         for what in sorted(set(p.inline)):
             failures.append(f'{page}: {what} (the Content-Security-Policy blocks inline code and style)')
+        # the site's policy on every page; only the enquiry pages may also send to the form's Worker, once it is set
+        point = build.endpoint() if rel(page).endswith('enquire/index.html') else ''
+        policy = CSP_META.search(text)
+        if not policy or html.unescape(policy.group(1)) != build.csp(build.origin(point) if point else ''):
+            failures.append(f'{page}: its Content-Security-Policy is not the site\'s '
+                            f'(connect-src: the site{" and " + build.origin(point) if point else " only"})')
     for cid in p.controls:
         if not cid or cid not in p.labels:
             failures.append(f'{page}: form field {cid or "(no id)"} has no <label for>')
@@ -427,7 +440,8 @@ if catalog is not None:
         if SALE.search(k):
             failures.append(f'{CATALOG} has "{k}"; no prices or offers')
     for address in sorted({m.group(0) for m in MAIL.finditer(said)} - OWN_MAIL):
-        failures.append(f'{CATALOG} holds the e-mail address {address}; only the site\'s own address goes in')
+        if not PLACEHOLDER_MAIL.search(address):  # the made-up traveller of the JSON example: maria@example.org
+            failures.append(f'{CATALOG} holds the e-mail address {address}; only the site\'s own address goes in')
     for s in strings(catalog):  # every address it gives is a page of the site, and an anchor an id on that page
         if not s.startswith(build.SITE['url'] + '/'):
             continue
@@ -473,16 +487,21 @@ for css in CSS:
         if not os.path.isfile(target):
             failures.append(f'{css}: broken url() {raw}')
 
-for dp, _, fs in os.walk('assets/js'):
+WORKER = [('worker', [], sorted(f for f in os.listdir('worker') if f.endswith('.mjs')))] if os.path.isdir('worker') else []
+for dp, _, fs in [*os.walk('assets/js'), *WORKER]:  # the site's script, and the form's Worker (its own file, not a bundle)
     for f in fs:
         p = os.path.join(dp, f).replace(os.sep, '/')
         for m in PRICE_JS.finditer(open(p, encoding='utf-8').read()):
             failures.append(f'{p}: shows a price ("{m.group(0).strip()}"); prices never go on the site')
         texts = ' '.join(re.findall(r"'([^'\n]*)'", open(p, encoding='utf-8').read()))
+        if p.startswith('worker/'):  # its texts sit in every kind of quote, and its patterns hold quotes: all of it is read
+            texts = open(p, encoding='utf-8').read()
         for m in BOOKING.finditer(texts):
             failures.append(f'{p}: a text of the script says "{m.group(0)}"; the site takes no bookings and no payments')
         for m in NOT_SAID.finditer(texts):
             failures.append(f'{p}: a text of the script says "{m.group(0)}"; the site does not mention commissions or racers')
+        for m in [*NOT_SAID_ES_PT.finditer(texts), *NOT_SAID_DE.finditer(texts)] if p.startswith('worker/') else []:
+            failures.append(f'{p}: a text of the Worker says "{m.group(0)}"; no bookings, payments or commissions in any language')
         referenced.update(f'{SITE_DIR}/{v}' for v in re.findall(r"'/(assets/vendor/[^']+)'", open(p, encoding='utf-8').read()))
 
 for folder in ('assets/img', 'assets/video', 'assets/css', 'assets/js', 'assets/stays'):

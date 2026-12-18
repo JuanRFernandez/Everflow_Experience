@@ -1,0 +1,22 @@
+# The enquiry service of everflowexperience.com (worker/enquiry.mjs), deployed from our Cloudflare account with
+# Wrangler: docs/ENQUIRY_ENDPOINT.md has the steps. It passes each enquiry on to our enquiry spreadsheet. Its address
+# and its key are secrets (npx wrangler@4 secret put EXEC_URL, then RELAY_KEY), never written in this public repository.
+name = "everflow-enquiry"
+main = "enquiry.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "api.everflowexperience.com", custom_domain = true }]
+
+[vars]
+SITE = "https://everflowexperience.com"
+MIN_SECONDS = "3"
+
+# at most 5 enquiries a minute from one address, in each Cloudflare location
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
+
+# no stored logs: the Worker writes only an error name, readable live with npx wrangler@4 tail
+[observability]
+enabled = false
