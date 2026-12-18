@@ -396,6 +396,7 @@
     var fromLink = linked.slice();  // as the page opened: unticked and ticked again, the link's own needs no room in the list
     var applied = (entries(past.list) || []).filter(boxOf);  // what the list has ticked here
     var gone = [];  // what the list has unticked: restoring the form after Back, the browser may tick it again
+    var sentHere = false;  // sent from this page: the form and the list no longer follow each other
     var listNote = $('[data-list-note]', form);
     function note() {
       if (!listNote) return;
@@ -445,6 +446,7 @@
     }
     syncList();
     function keepList(box) {  // a stay ticked or unticked by the visitor goes into the list or out of it, while there is one
+      if (sentHere) return;  // what is left in the list waits for the next enquiry
       var k = entryOf(box), items = readList(), next;
       function mine(x) { return box.name === 'house' ? !sameStay(x, k) : x.stay !== k.stay; }  // a collection takes its houses along
       gone = gone.filter(function (x) { return !sameStay(x, k); });  // the visitor's own choice now
@@ -454,7 +456,10 @@
         if (has(items, k)) return;
         next = items.filter(function (x) { return x.stay !== k.stay || !x.house === !k.house; });  // a house takes its collection's place
         if (next.length >= LIST_MAX) {  // the list holds six, as one enquiry does: the box is refused, as the button is
-          if (has(fromLink, k)) { if (!has(linked, k)) linked.push(k); return; }  // unless the link brought it
+          // unless the link brought it, or brought its whole collection, of which this is the one house ticked
+          var own = has(fromLink, k) || (k.house && has(fromLink, { stay: k.stay }) &&
+            !houses.some(function (h) { return h !== box && h.checked && h.getAttribute('data-stay') === k.stay; }));
+          if (own) { if (!has(linked, k)) linked.push(k); return; }
           box.checked = false;
           tellList('full');
           return;
@@ -470,8 +475,37 @@
       }
       if (writeList(next)) { applied = readList().filter(boxOf); showList(); note(); }
     }
-    form.addEventListener('everflow:sent', function () {  // sent straight from this page: the list has done its work
-      if (writeList([])) { applied = []; gone = []; showList(); note(); write(true); }  // and the history entry forgets it
+    /* sent straight from this page: what was sent leaves the list, and the form shows what was sent. The event says
+       which stays and destinations those were; the list may have ticked more meanwhile (in another tab), and they stay
+       in it for the next enquiry. From then on the form no longer follows the list, nor the list the form */
+    form.addEventListener('everflow:sent', function (ev) {
+      var said = ev.detail && typeof ev.detail === 'object' ? ev.detail : {};
+      var sent = entries(said.stays), places = Array.isArray(said.destinations) ? said.destinations : null;
+      var went = sent || picks();
+      sentHere = true;
+      if (sent) {
+        stays.forEach(function (s) {
+          var own = sent.filter(function (k) { return k.stay === s.value; });
+          s.checked = own.length > 0;
+          houses.forEach(function (h) { if (h.getAttribute('data-stay') === s.value) h.checked = has(own, entryOf(h)); });
+          var t = toggleOf(s);
+          if (t && !s.checked) t.setAttribute('aria-expanded', 'false');
+          if (t && own.some(function (k) { return k.house; })) t.setAttribute('aria-expanded', 'true');
+        });
+      }
+      if (places) dests.forEach(function (d) { d.checked = places.indexOf(d.value) >= 0; });
+      var kept = readList(), rest = kept.filter(function (k) {  // a whole collection sent covers its houses, and the other way
+        return !went.some(function (x) { return x.stay === k.stay && (!x.house || !k.house || x.house === k.house); });
+      });
+      if (rest.length < kept.length) writeList(rest);
+      applied = [];
+      gone = [];
+      showList();
+      note();
+      refresh(true);
+      write(true);  // and the history entry forgets what the list ticked
+      var listLink = $('[data-list-link]');
+      if (listLink) listLink.setAttribute('href', location.pathname);  // what is left in the list starts a new enquiry
     });
     var yes = /^(1|true|yes)$/i;
     if (yes.test(params.get('advise') || '')) advise.checked = true;
@@ -580,7 +614,10 @@
     phoneNeeded();
     limits();
     if (location.search || applied.length) write();  // a value the page does not know, or free text, leaves the address
-    function follow() { if (syncList()) { refresh(true); write(); } }
+    function follow() {  // the form follows the list, and says so: a change event on the form itself, which does not bubble
+      if (sentHere) { showList(); return; }  // a form sent shows what was sent
+      if (syncList()) { refresh(true); write(); form.dispatchEvent(new Event('change')); }
+    }
     window.addEventListener('pageshow', function () { follow(); gone = []; });  // Back: the page as it was, or the form restored
     window.addEventListener('storage', function (ev) { if (ev.key === LIST_KEY || ev.key === null) follow(); });  // another tab
 

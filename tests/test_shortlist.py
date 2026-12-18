@@ -392,6 +392,23 @@ with sync_playwright() as pw:
     pg.reload()
     check(until(pg, lambda: pg.is_checked(seventh)) and len(checked_stays(pg)) == 7 and stored(pg) == before, 'and after a reload')
 
+    # ---- a full list and a link to a whole collection: one of its houses, ticked on the form, narrows what the link
+    #      asks for and needs no room in the list; a second house would, and is refused
+    put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
+    before = stored(pg)
+    pg.goto(BASE + f'/enquire/?stay={COLL["slug"]}')
+    pg.click(f'[aria-controls="houses-{COLL["slug"]}"]')
+    pg.click(house_label(pg, HOUSE))
+    check(ticked_house(pg, HOUSE) and pg.is_checked(f'#s-{COLL["slug"]}') and stored(pg) == before and pg.inner_text('[data-list-status]') == ''
+          and until(pg, lambda: 'house=' + quote(HOUSE) in pg.url),
+          "a full list and a link to a whole collection: one of its houses ticked on the form narrows the link's choice; the list keeps its six")
+    pg.click(house_label(pg, second))
+    check(not ticked_house(pg, second) and ticked_house(pg, HOUSE) and stored(pg) == before
+          and pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.',
+          'a second house of it would need room in the list: refused, as on the buttons')
+    pg.reload()
+    check(until(pg, lambda: ticked_house(pg, HOUSE)) and not ticked_house(pg, second) and stored(pg) == before, 'and after a reload, the one house')
+
     # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
     put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
     pg.goto(BASE + '/enquire/')
@@ -419,16 +436,21 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(400)
     check(stored(pg) == before, 'opening the page changes nothing in the list, not even its day')
 
-    # ---- the list changes in another tab while the form is open
+    # ---- the list changes in another tab while the form is open: the form follows, and says so with a change event on
+    #      the form itself, which does not bubble (the form's e-mail and copy box follow it, when the Worker is on)
+    changes = "window.formChanges = []; document.getElementById('enquiry').addEventListener('change', ev => { if (ev.target === ev.currentTarget) window.formChanges.push(ev.bubbles); });"
+    pg.evaluate(changes)
     other = ctx.new_page()
     other.goto(BASE + f'/stay/{WHOLE["slug"]}/')
     other.locator(f'.page-head {keep(WHOLE["slug"])}').click()
     check(until(pg, lambda: pg.is_checked(f'#s-{WHOLE["slug"]}') and note_of(pg) == 'From your list: 2 stays.'),
           'a stay kept in another tab is ticked on the open form')
+    check(pg.evaluate('window.formChanges') == [False], f'and the form says so: a change event on the form, not bubbling ({pg.evaluate("window.formChanges")})')
     other.goto(BASE + f'/stay/{HOTEL["slug"]}/')
     other.locator(f'.page-head {keep(HOTEL["slug"])}').click()
     check(until(pg, lambda: not pg.is_checked(f'#s-{HOTEL["slug"]}') and note_of(pg) == 'From your list: 1 stay.'),
           'a stay removed in another tab is unticked on the open form')
+    check(pg.evaluate('window.formChanges') == [False, False], 'and the form says so again')
     other.close()
     other = ctx.new_page()
     other.goto(BASE + f'/stay/{OTHER_HOTEL["slug"]}/')
@@ -436,6 +458,7 @@ with sync_playwright() as pw:
     other.locator(f'.page-head {keep(OTHER_HOTEL["slug"])}').click()
     pg.wait_for_timeout(300)
     check(pg.is_checked(f'#s-{OTHER_HOTEL["slug"]}'), "a stay the link brought stays ticked when it leaves the list elsewhere")
+    check(pg.evaluate('window.formChanges') == [False, False], 'a change of the list that changes nothing on the form says nothing')
     other.close()
     pg.click(f'label[for="s-{OTHER_HOTEL["slug"]}"]')
     check(stays_of(pg) == as_set([{'stay': WHOLE['slug']}]), 'unticking the link\'s stay leaves the list as it is')
@@ -534,6 +557,66 @@ with sync_playwright() as pw:
     check(until(pg, lambda: checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']])),
           f'a reload after the send finds the stays just sent still ticked ({checked_stays(pg)})')
 
+    # ---- sent while the list changed in another tab: the event says what was sent (the Worker's pull request). That
+    #      leaves the list; a stay kept meanwhile stays in it, for the next enquiry. The form shows what was sent, and
+    #      from then on the form and the list no longer follow each other
+    third = next(p for p in HOTELS if p['place'] not in (HOTEL['place'], WHOLE['place']))
+    fourth = next(p for p in HOTELS if p['slug'] not in (HOTEL['slug'], third['slug']))
+    put(pg, [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}])
+    pg.goto(BASE + '/enquire/')
+    pg.evaluate(changes)
+    sent = {'stays': [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}], 'destinations': sorted({HOTEL['place'], WHOLE['place']})}
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{third["slug"]}/')
+    other.locator(f'.page-head {keep(third["slug"])}').click()  # while the enquiry is on its way
+    until(pg, lambda: pg.is_checked(f'#s-{third["slug"]}'))
+    pg.evaluate('d => document.getElementById("enquiry").dispatchEvent(new CustomEvent("everflow:sent", {detail: d}))', sent)
+    check(stays_of(pg) == as_set([{'stay': third['slug']}]) and pg.inner_text('[data-list-count]') == '1' and note_of(pg) == '',
+          f'sent: what was sent leaves the list; a stay kept meanwhile stays in it, for the next enquiry ({stays_of(pg)})')
+    check(checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']]) and not pg.is_checked(f'#d-{third["place"]}')
+          and all(pg.is_checked(f'#d-{d}') for d in sent['destinations']),
+          f'the form shows what was sent: the stay kept meanwhile and its destination are unticked ({checked_stays(pg)})')
+    check(pg.get_attribute('[data-list-link]', 'href') == '/enquire/', 'the header link now opens a new enquiry')
+    other.goto(BASE + f'/stay/{fourth["slug"]}/')
+    other.locator(f'.page-head {keep(fourth["slug"])}').click()
+    check(until(pg, lambda: pg.inner_text('[data-list-count]') == '2') and checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']])
+          and note_of(pg) == '' and pg.evaluate('window.formChanges') == [False],
+          'a stay kept elsewhere after the send: the header counts it; the form sent does not follow')
+    other.close()
+    fifth = next(p for p in HOTELS if p['slug'] not in (HOTEL['slug'], WHOLE['slug'], third['slug'], fourth['slug']))
+    pg.click(f'label[for="s-{HOTEL["slug"]}"]')
+    pg.evaluate(f'document.getElementById("s-{fifth["slug"]}").click()')
+    pg.wait_for_timeout(300)
+    check(stays_of(pg) == as_set([{'stay': third['slug']}, {'stay': fourth['slug']}]) and pg.is_checked(f'#s-{fifth["slug"]}'),
+          f'a stay unticked or ticked on the form sent leaves the list alone ({stays_of(pg)})')
+    with pg.expect_navigation():
+        pg.click('[data-list-link]')
+    check(until(pg, lambda: checked_stays(pg) == sorted([third['slug'], fourth['slug']])) and note_of(pg) == 'From your list: 2 stays.',
+          f'the header link: a new enquiry with what is left in the list ({checked_stays(pg)})')
+
+    # ---- within one collection: a house sent leaves the list, another house kept meanwhile stays; the whole collection,
+    #      kept meanwhile in place of its houses, leaves it with the house sent
+    def sent_now(detail):
+        pg.evaluate('d => document.getElementById("enquiry").dispatchEvent(new CustomEvent("everflow:sent", {detail: d}))', detail)
+
+    put(pg, [{'stay': COLL['slug'], 'house': HOUSE}])
+    pg.goto(BASE + '/enquire/')
+    other = ctx.new_page()
+    other.goto(BASE + f'/stay/{COLL["slug"]}/')
+    other.locator(keep(COLL['slug'], second)).click()
+    until(pg, lambda: ticked_house(pg, second))
+    sent_now({'stays': [{'stay': COLL['slug'], 'house': HOUSE}], 'destinations': [COLL['place']]})
+    check(stays_of(pg) == as_set([{'stay': COLL['slug'], 'house': second}]) and ticked_house(pg, HOUSE) and not ticked_house(pg, second),
+          f'a house sent leaves the list; another house of its collection, kept meanwhile, stays in it ({stays_of(pg)})')
+    pg.goto(BASE + '/enquire/')
+    other.locator(f'.page-head {keep(COLL["slug"])}').click()
+    until(pg, lambda: not ticked_house(pg, second) and pg.is_checked(f'#s-{COLL["slug"]}'))
+    sent_now({'stays': [{'stay': COLL['slug'], 'house': second}], 'destinations': [COLL['place']]})
+    check(stored(pg) is None and ticked_house(pg, second),
+          f'a house sent: the whole collection, kept meanwhile in place of its houses, leaves the list with it ({stored(pg)})')
+    other.close()
+    pg.evaluate(f'localStorage.removeItem("{KEY}")')
+
     # ---- 30 days without a change, and a day the clock cannot have meant
     put(pg, [{'stay': HOTEL['slug']}], days_ago=29)
     pg.goto(BASE + '/')
@@ -627,6 +710,34 @@ with sync_playwright() as pw:
     # page, whatever the switch: there the full Chromium build stands in, which `playwright install chromium` brings too
     cached = pw.chromium.launch(channel=channel or 'chromium', headless=True, ignore_default_args=['--disable-back-forward-cache'])
     back_case(cached, 'browser with the back/forward cache', True)
+
+    # ---- sent, then a stay kept on another page, then Back to the page as the browser kept it: it still shows what
+    #      was sent, and only the header counts the new stay
+    c = cached.new_context(viewport={'width': 1280, 'height': 900})
+    c.add_init_script("window.addEventListener('pageshow', e => { window.__restored = e.persisted; });")
+    p = c.new_page()
+    errs = []
+    p.on('pageerror', lambda e: errs.append(str(e)))
+    p.goto(BASE + '/stay/')
+    put(p, [{'stay': HOTEL['slug']}])
+    p.goto(BASE + '/enquire/')
+    until(p, lambda: 'stay=' in p.url)
+    p.evaluate('d => document.getElementById("enquiry").dispatchEvent(new CustomEvent("everflow:sent", {detail: d}))',
+               {'stays': [{'stay': HOTEL['slug']}], 'destinations': [HOTEL['place']]})
+    p.goto(BASE + f'/stay/{OTHER_HOTEL["slug"]}/')
+    p.locator(f'.page-head {keep(OTHER_HOTEL["slug"])}').click()
+    p.go_back(wait_until='commit')
+
+    def counted():
+        try:
+            return p.evaluate('document.readyState') == 'complete' and p.inner_text('[data-list-count]') == '1'
+        except Exception:  # the page is still being replaced
+            return False
+    ok = until(p, counted, 5)
+    check(ok and p.evaluate('window.__restored === true') and checked_stays(p) == [HOTEL['slug']] and note_of(p) == '' and not errs,
+          f'sent, a stay kept elsewhere, then Back to the page as the browser kept it: it shows what was sent; the header counts '
+          f'the new stay ({checked_stays(p)}, {errs[:1]})')
+    c.close()
     cached.close()
 
     # ---- the notice: shown at least five seconds, then gone, its text too, so that a screen reader does not come
