@@ -264,15 +264,17 @@ def credit_text(credit, translate=True):
     return credit if credit.startswith('©') else f'© {credit}'
 
 
-def caption(credit, image=None, links=True):
+def caption(credit, image=None, links=True, keep=False):
     """The credit under a photo: "© Owner" (or a courtesy line), or for a freely licensed photo "© Author · Licence",
-    linked to the photo's source page and to the licence (not inside cards, which are one big link)."""
+    linked to the photo's source page and to the licence (not inside cards, which are one big link). keep: the licence
+    stays on one line ("CC BY-SA 4.0" never breaks at its hyphen), for a run of credits."""
     image = image or {}
     if not image.get('license'):
         return e(credit_text(credit))
     if links:
         author = f'© <a href="{a(image["source_url"])}" rel="noopener">{e(credit)}</a>'
-        lic = f'<a href="{a(image["license_url"])}" rel="noopener">{e(image["license"])}</a>'
+        klass = ' class="nowrap"' if keep else ''
+        lic = f'<a{klass} href="{a(image["license_url"])}" rel="noopener">{e(image["license"])}</a>'
         return f'{author} · {lic}'
     return f'{e(credit_text(credit))} · {e(image["license"])}'
 
@@ -370,6 +372,17 @@ ENQUIRE = {'hotel': 'Enquire about this hotel', 'chalet': 'Enquire about this ch
 COUNTS = (('guests', '1 guest', '{n} guests'), ('bedrooms', '1 bedroom', '{n} bedrooms'),
           ('bathrooms', '1 bathroom', '{n} bathrooms'))
 FIGURE = re.compile(r'^\d+(–\d+)?$|^about \d+$')  # how a count or a size is written in content/partners.json
+FEATURES = ('ski-in', 'pool', 'spa', 'hot-tub', 'gym')  # the must-haves of Where to stay, in this order in content/partners.json
+FEATURE_NAME = {'ski-in': 'Ski-in/ski-out', 'pool': 'Pool', 'spa': 'Sauna or spa', 'hot-tub': 'Hot tub', 'gym': 'Gym'}
+FEATURE_SAID = {  # what the stay's own texts must say for a must-have it carries
+    'ski-in': re.compile(r'\bski-in\b', re.I),
+    'pool': re.compile(r'\bpools?\b', re.I),
+    'spa': re.compile(r'\bsaunas?\b|\bhammam\b|\bsteam (?:bath|room)\b|\bspa\b|\binfrared\b', re.I),
+    'hot-tub': re.compile(r'\bhot tubs?\b|\bjacuzzi\b|\bwhirlpool\b|\bnordic bath\b', re.I),
+    'gym': re.compile(r'\bgym\b|\bfitness\b', re.I),
+}
+PLACE_WORD = r"(?:[dl]['’])?(?:[A-ZÀ-Þ][\w'’.-]*|\d+)"  # Oberlech, St. Christoph, Mont d'Arbois, Courchevel 1850
+PLACE_NAME = re.compile(rf"^{PLACE_WORD}(?:,? (?:{PLACE_WORD}|de|du|la|le|les|am|im|in|an|der|di))*$")
 
 
 def types_of(x):
@@ -412,6 +425,57 @@ def stay_label(p):
 def house_where(p, r):
     """Where one house of a collection stands: its own place ("Oberlech", "Near the village"), else the collection's."""
     return tr(r.get('where') or p['location'])
+
+
+def house_place(p, r):
+    """Where a house stands, for its card on Where to stay: its own place when that is a name ("Oberlech", "Mont
+    d'Arbois", "Courchevel 1850"), else the destination ("Village centre" and "Near the Calvaire" say Megève)."""
+    w = r.get('where') or ''
+    if PLACE_NAME.match(w) and not w.startswith(('Near ', 'A ')):
+        return tr(w)
+    return tro(PLACE[p['place']]['name'])
+
+
+def own_texts(p, r=None):
+    """What a stay's page says about the stay itself, for the check of its must-haves: a hotel's card, lead, reasons,
+    facts, labels, programme and photo captions; a house's card, about, labels and photo captions (the collection's
+    lead speaks for all its houses, and a neighbour's pool is not the house's)."""
+    x = r if r is not None else p
+    out = [x.get('card'), x.get('ski_access'), x.get('about') if r is not None else x.get('lead')]
+    out += list(x.get('highlights', [])) + [ph.get('alt') for ph in x.get('photos', [])]
+    if r is None:
+        arr = p.get('arranges') or {}
+        out += [p.get('why')] + list(p.get('facts', [])) + [arr.get('title'), arr.get('text'), arr.get('small')]
+    return ' '.join(s for s in out if isinstance(s, str))
+
+
+def max_guests(x):
+    """The most guests a stay takes ("12–16" gives 16), or None when it does not say (a hotel)."""
+    found = [int(n) for n in re.findall(r'\d+', str(x.get('guests', '')))]
+    return max(found) if found else None
+
+
+def where_places():
+    """The destinations of the filter Where: those with a stay, the featured first, then in the order of the file."""
+    here = {p['place'] for p in PARTNERS}
+    first = [s for s in FEATURED if s in here]
+    return first + [q['slug'] for c in COUNTRIES for q in places_in(c['slug']) if q['slug'] in here and q['slug'] not in first]
+
+
+def stay_order():
+    """Every stay of Where to stay, the destinations taking turns (in the order of the filter Where) and, within each,
+    its partners taking turns: the first twelve show the range rather than one collection's houses."""
+    queues = []
+    for s in where_places():
+        own = [[(p, r) for r in (p.get('residences') or [None])] for p in PARTNERS if p['place'] == s]
+        seq = []
+        while any(own):
+            seq += [q.pop(0) for q in own if q]
+        queues.append(seq)
+    out = []
+    while any(queues):
+        out += [q.pop(0) for q in queues if q]
+    return out
 
 
 def lower_kind(s):
@@ -728,22 +792,27 @@ def stay_card(p, r=None, level=3):
     else:
         media = (f'<div class="card-panel" aria-hidden="true"><span class="card-panel-country">{e(tr(p["kind"]))}</span>'
                  f'<span class="card-panel-coords">{e(tr(x.get("where") or p["location"]))}</span></div>')
+    country = tr(COUNTRY[PLACE[p['place']]['country']]['name'])
     if r is not None:
-        kicker = f'{tr(r.get("kind") or TYPE_NAME[kinds[0]])} · {house_where(p, r)}'
+        kicker = f'{tr(r.get("kind") or TYPE_NAME[kinds[0]])} · {house_place(p, r)}, {country}'
         href, text = localized(f'/stay/{p["slug"]}/#{slugify(r["name"])}'), tr(r['card'])
         photos = ''
         if len(phs) > 1:
             photos = ' · ' + ui('{n} renderings' if r.get('renderings') else '{n} photos', n=len(phs))
         meta = f'<p class="card-meta">{e(tro(p["name"]))}{photos}</p>'
     else:
-        country = tr(COUNTRY[PLACE[p['place']]['country']]['name'])
         kicker = f'{tr(p["kind"])} · {tr(p["location"])}, {country}'
         href, text, meta = localized(f'/stay/{p["slug"]}/'), tr(p['card']), ''
     body = [f'<p class="card-kicker">{e(kicker)}</p>',
             f'<h{level} class="card-title"><a class="card-link" href="{href}">{e(tro(p["name"]) if r is None else r["name"])}</a></h{level}>',
             facts_row(x), chips(x, 3), f'<p>{e(text)}</p>',
             f'<div class="card-foot">{meta}{enquire_link(p, r)}{keep_button(p, r)}</div>']
-    return f'''<article class="card" data-type="{" ".join(kinds)}" data-place="{p["place"]}">
+    extra = ''  # for the filters of Where to stay: the must-haves and how many guests it takes
+    if 'features' in x:
+        extra += f' data-features="{" ".join(x["features"])}"'
+    if max_guests(x):
+        extra += f' data-guests="{max_guests(x)}"'
+    return f'''<article class="card" data-type="{" ".join(kinds)}" data-place="{p["place"]}"{extra}>
   <div class="card-media">{media}</div>
   <div class="card-body">
     {(chr(10) + '    ').join(b for b in body if b)}
@@ -1550,33 +1619,92 @@ def house_block(p, r):
 </article>'''
 
 
+def place_pick(slug):
+    """A destination of the filter Where: its photo, its name and a checkbox of its own (the label holds all three)."""
+    q = PLACE[slug]
+    name = tro(q['name'])
+    pic = img(q['image']['src'], '', '(min-width: 64rem) 8.25rem, 8.5rem') if q.get('image') else ''
+    return (f'<label class="place-pick" for="fp-{slug}"><input type="checkbox" id="fp-{slug}" name="place" value="{slug}" '
+            f'data-name="{a(name)}">{pic}<span class="place-pick-name">{e(name)}</span></label>')
+
+
+def photo_credits(slugs):
+    """One line for photos shown without a caption each (the filter Where): "Photos: Lech am Arlberg © … · CC BY 2.5; …",
+    each credit as it would stand under the photo, linked to its source and licence. scripts/check.py holds it to that."""
+    items = []
+    for s in slugs:
+        im = PLACE[s].get('image') or {}
+        if im.get('credit'):
+            items.append(f'{e(tro(PLACE[s]["name"]))} {caption(im["credit"], im, keep=True)}')
+    return f'<p class="credit-line" data-credits>{e(ui("Photos:"))} {"; ".join(items)}</p>' if items else ''
+
+
+def filter_group(key, name, any_text, inner):
+    """One question of the filters: a button that shows the choice ("Any destination", "Lech am Arlberg +1") and opens
+    its panel; in the sheet of a small screen the panels show one under the other, without their buttons."""
+    return (f'<div class="filter" data-filter="{key}"><button type="button" class="filter-toggle" data-filter-toggle="{key}" '
+            f'aria-expanded="false" aria-controls="filter-{key}"><span class="filter-name">{e(name)}</span>'
+            f'<span class="filter-value" data-filter-value data-any="{a(any_text)}"><span class="filter-value-name">{e(any_text)}</span></span></button>'
+            f'<fieldset class="filter-panel" id="filter-{key}" hidden><legend class="filter-legend">{e(name)}</legend>{inner}'
+            f'<button type="button" class="button button--small button--ghost filter-done" data-filter-done>{e(ui("Done"))}</button>'
+            f'</fieldset></div>')
+
+
+def filter_pick(key, value, label):
+    """A choice of Type or Must-haves: the form's pick, a native checkbox and its label."""
+    fid = f'f{key[0]}-{value}'
+    return (f'<span class="pick"><input type="checkbox" id="{fid}" name="{key}" value="{value}" data-name="{a(label)}">'
+            f'<label for="{fid}">{e(label)}</label></span>')
+
+
 def stay_index():
-    """Every stay in one list, in the order of content/partners.json: the hotels, and each house of a collection
-    on its own. The filters (type, destination) come with the script and keep their state in the address
-    (/stay/?type=chalet&place=megeve); without the script every stay shows."""
-    cards = [stay_card(p, r, level=2) for p, r in stays()]
-    buttons = ''.join(f'<button type="button" class="chip-button" data-filter-type="{k}" aria-pressed="{"false" if k else "true"}">{e(ui(label))}</button>'
-                      for k, label in [('', 'All')] + [(k, TYPE_PLURAL[k]) for k in STAY_TYPES])
-    here = {p['place'] for p in PARTNERS}
-    groups = []
-    for c in COUNTRIES:
-        opts = ''.join(f'<option value="{q["slug"]}">{e(tro(q["name"]))}</option>' for q in places_in(c['slug']) if q['slug'] in here)
-        if opts:
-            groups.append(f'<optgroup label="{a(tr(c["name"]))}">{opts}</optgroup>')
+    """Every stay in one list: the hotels, and each house of a collection on its own, the destinations taking turns.
+    The filters (Where, Type, Guests, Must-haves) come with the script and keep the choice in the address
+    (/stay/?place=lech,megeve&type=chalet&guests=10&with=ski-in,pool); twelve stays show, then twelve more at a time.
+    Without the script every stay shows."""
+    order = stay_order()
+    cards = [stay_card(p, r, level=2) for p, r in order]
+    total = len(cards)
+    places = where_places()
+    show = (f'data-one="{a(ui("Show 1 stay"))}" data-many="{a(ui("Show {n} stays"))}">{e(ui("Show {n} stays", n=total))}')
+    where = filter_group('place', ui('Where'), ui('Any destination'),
+                         f'<div class="place-picks">{"".join(place_pick(s) for s in places)}</div>{photo_credits(places)}')
+    types = filter_group('type', ui('Type'), ui('Any type'),
+                         '<div class="picks">' + ''.join(filter_pick('type', k, ui(TYPE_NAME[k])) for k in STAY_TYPES) + '</div>')
+    guests = filter_group('guests', ui('Guests'), ui('Any number'),
+                          f'<div class="stepper"><button type="button" data-step="-1" aria-label="{a(ui("One guest fewer"))}">−</button>'
+                          f'<input type="number" id="f-guests" name="guests" min="1" max="99" step="1" inputmode="numeric" '
+                          f'placeholder="{a(ui("Any"))}" data-one="{a(ui("1 guest"))}" data-many="{a(ui("{n} guests"))}">'
+                          f'<button type="button" data-step="1" aria-label="{a(ui("One guest more"))}">+</button></div>'
+                          f'<label class="visually-hidden" for="f-guests">{e(ui("Number of guests"))}</label>')
+    musts = filter_group('with', ui('Must-haves'), ui('None chosen'),
+                         '<div class="picks">' + ''.join(filter_pick('with', f, ui(FEATURE_NAME[f])) for f in FEATURES) + '</div>')
     empty = ui('Nothing matches these filters yet. [Tell us what you need](/enquire/) and we suggest the right stay.')
     h = PAGES['home']  # the same three lines as the stays on the home page
     body = f'''{page_head(tr(h["stay_eyebrow"]), tr(h["stay_h2"]), tr(h["stay_lead"]))}
 <section class="section section--tight" id="stays">
   <div class="wrap">
     <div class="stay-filters" data-stay-filters hidden>
-      <div class="chip-group" role="group" aria-label="{a(ui("Type of stay"))}">{buttons}</div>
-      <div class="field field--inline"><label for="f-place">{ui("Destination")}</label><select id="f-place" data-filter-place><option value="">{e(ui("All destinations"))}</option>{"".join(groups)}</select></div>
-      <p class="stay-count" data-filter-count aria-live="polite" data-one="{a(ui("1 stay"))}" data-many="{a(ui("{n} stays"))}">{e(ui("{n} stays", n=len(cards)))}</p>
-      <button type="button" class="button button--small button--ghost" data-filter-clear hidden>{ui("Clear filters")}</button>
+      <div class="filter-bar" data-filter-bar>
+        <div class="filter-panels" data-filter-panels>{where}{types}{guests}{musts}</div>
+        <button type="button" class="button filter-show" data-filter-show {show}</button>
+      </div>
+      <button type="button" class="button button--ghost filter-open" data-filter-open aria-haspopup="dialog" aria-expanded="false">{e(ui("Filters"))} <span class="filter-n" data-filter-n hidden></span></button>
+      <dialog class="filter-sheet" data-filter-sheet aria-labelledby="filter-sheet-title">
+        <div class="filter-sheet-head"><h2 id="filter-sheet-title">{e(ui("Filters"))}</h2><button type="button" class="filter-close" data-filter-close aria-label="{a(ui("Close"))}">×</button></div>
+        <div class="filter-sheet-body" data-filter-sheet-body></div>
+        <div class="filter-sheet-foot"><button type="button" class="link-button" data-filter-clear>{e(ui("Clear all"))}</button><button type="button" class="button" data-filter-show {show}</button></div>
+      </dialog>
+    </div>
+    <div class="stay-result" data-stay-result hidden>
+      <p class="stay-count" data-filter-count tabindex="-1" aria-live="polite" data-one="{a(ui("1 stay"))}" data-many="{a(ui("{n} stays"))}">{e(ui("{n} stays", n=total))}</p>
+      <ul class="filter-tags" data-filter-tags data-remove="{a(ui("Remove: {x}"))}" hidden></ul>
+      <button type="button" class="link-button" data-filter-clear hidden>{e(ui("Clear all"))}</button>
     </div>
     <div class="grid" id="stay-grid">
 {chr(10).join(cards)}
     </div>
+    <p class="stay-more"><button type="button" class="button button--ghost" data-show-more hidden>{e(ui("Show more stays"))}</button></p>
     <div class="panel stay-empty" data-filter-empty hidden><p>{t(empty)}</p></div>
   </div>
 </section>
@@ -2161,6 +2289,20 @@ def validate():
                     problems.append(f'{where}: "{key}" is a number, a range (12–16) or "about 800"')
             if x is not p and not x.get('card'):
                 problems.append(f'{where}: a house needs its one-sentence "card"')
+            feats = x.get('features')
+            if x is p and houses:
+                if feats is not None:
+                    problems.append(f'{where}: a collection has no "features"; each of its houses has its own')
+            elif not isinstance(feats, list) or not all(f in FEATURES for f in feats):
+                problems.append(f'{where}: "features" lists the must-haves it has, of {", ".join(FEATURES)} ([] for none)')
+            elif feats != [f for f in FEATURES if f in feats]:
+                problems.append(f'{where}: "features" in the order {", ".join(FEATURES)}, each once')
+            else:
+                said = own_texts(p, None if x is p else x)
+                for f in feats:
+                    if not FEATURE_SAID[f].search(said):
+                        problems.append(f'{where}: "features" has {f}, but its own texts do not say so '
+                                        f'({FEATURE_SAID[f].pattern}); a neighbour\'s pool or one apartment\'s sauna does not count')
         for i in set(ids):
             if ids.count(i) > 1:
                 problems.append(f'partner {p["slug"]}: two houses share the id {i}')

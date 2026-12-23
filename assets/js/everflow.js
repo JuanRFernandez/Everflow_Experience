@@ -1043,68 +1043,280 @@
     });
   }
 
-  /* ---------- "Where to stay": filter by type and destination; the address keeps the choice (?type=chalet&place=megeve) ---------- */
+  /* ---------- "Where to stay": the filters; the address keeps the choice (?place=lech,megeve&type=chalet) ---------- */
+  /* Where to stay: the filters Where, Type, Guests and Must-haves. On a wide screen each opens as a panel under the
+     bar, one at a time (Escape, a click outside or "Done" closes it); below 64rem a "Filters" button opens the same
+     panels in a sheet (a <dialog>). A stay fits one of the places and one of the types chosen, every must-have, and
+     the guests when it states how many it takes (a hotel does not). The choice lives in the address
+     (/stay/?place=lech,megeve&type=chalet&guests=10&with=ski-in,pool; ?type=chalet&place=megeve, #hotels and #chalets
+     still work) and goes with the language menu; the history entry keeps how many stays are shown, so Back from a stay
+     finds the list as it was. Without the script every stay shows. */
   function initStayFilters() {
     var box = $('[data-stay-filters]');
     var grid = $('#stay-grid');
     if (!box || !grid) return;
-    var cards = $$('.card', grid);
-    var buttons = $$('[data-filter-type]', box);
-    var select = $('[data-filter-place]', box);
-    var count = $('[data-filter-count]', box);
-    var clear = $('[data-filter-clear]', box);
-    var empty = $('[data-filter-empty]');
-    var emptyLink = empty && $('a', empty);
+    var STEP = 12, MAX = 99;
+    var cards = $$('#stay-grid > .card');
+    var bar = $('[data-filter-bar]', box), panels = $('[data-filter-panels]', box);
+    var sheet = $('[data-filter-sheet]', box), sheetBody = $('[data-filter-sheet-body]', box);
+    var opener = $('[data-filter-open]', box), openerN = $('[data-filter-n]', box);
+    var toggles = $$('[data-filter-toggle]', box), shows = $$('[data-filter-show]', box);
+    var guests = $('#f-guests', box);
+    var result = $('[data-stay-result]'), count = $('[data-filter-count]'), tags = $('[data-filter-tags]');
+    var clears = $$('[data-filter-clear]'), more = $('[data-show-more]');
+    var empty = $('[data-filter-empty]'), emptyLink = empty && $('a', empty);
     var enquire = emptyLink ? emptyLink.getAttribute('href').split('?')[0] : '';  // the enquiry in the page's language
-    var types = buttons.map(function (b) { return b.getAttribute('data-filter-type'); });
-    var places = $$('option', select).map(function (o) { return o.value; });
-    var state = { type: '', place: '' };
+    var langLinks = $$('.lang-list a').map(function (a) { return [a, a.getAttribute('href').split('?')[0]]; });
+    var narrow = window.matchMedia('(max-width: 63.99rem)');
+    var KEYS = ['place', 'type', 'with'];
+    function inputs(key) { return $$('input[name="' + key + '"]', box); }
+    function chosen(key) { return inputs(key).filter(function (i) { return i.checked; }); }
+    function values(key) { return chosen(key).map(function (i) { return i.value; }); }
+    function wanted() { var n = parseInt(guests.value, 10); return n >= 1 ? Math.min(n, MAX) : 0; }
+    function say(el, n, attr) { return el.getAttribute((attr || 'data-') + (n === 1 ? 'one' : 'many')).split('{n}').join(n); }
+
+    /* the address: several values per key, comma-separated or repeated; what the page does not know is left out */
     var params = new URLSearchParams(location.search);
     var legacy = { '#hotels': 'hotel', '#chalets': 'chalet' }[location.hash];  // the page had a section per kind until 24.10.2026
-    var asked = params.get('type') || legacy || '';
-    var place = params.get('place') || '';
-    state.type = types.indexOf(asked) >= 0 ? asked : '';
-    state.place = places.indexOf(place) >= 0 ? place : '';
-    function write() {
-      var q = new URLSearchParams(location.search);
-      if (state.type) q.set('type', state.type); else q.delete('type');
-      if (state.place) q.set('place', state.place); else q.delete('place');
-      var s = q.toString();
-      history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + (legacy ? '' : location.hash));
-    }
-    function apply() {
-      var shown = 0;
-      cards.forEach(function (card) {
-        var fits = (!state.type || (card.getAttribute('data-type') || '').split(' ').indexOf(state.type) >= 0) &&
-          (!state.place || card.getAttribute('data-place') === state.place);
-        card.hidden = !fits;
-        if (fits) shown++;
+    function many(key) {
+      var out = [];
+      params.getAll(key).forEach(function (v) {
+        v.split(',').forEach(function (x) { x = x.trim(); if (x && out.indexOf(x) < 0) out.push(x); });
       });
-      buttons.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-filter-type') === state.type ? 'true' : 'false'); });
-      select.value = state.place;
-      count.textContent = count.getAttribute(shown === 1 ? 'data-one' : 'data-many').replace('{n}', shown);
-      clear.hidden = !state.type && !state.place;
-      if (empty) empty.hidden = shown > 0;
-      if (emptyLink) {  // "Tell us what you need" takes the filters into the enquiry
-        var q = new URLSearchParams();
-        if (state.place) q.set('destination', state.place);
-        if (state.type) q.set('type', state.type);
-        emptyLink.href = enquire + (q.toString() ? '?' + q.toString() : '');
+      return out;
+    }
+    KEYS.forEach(function (k) {
+      var want = many(k).concat(k === 'type' && legacy ? [legacy] : []);
+      inputs(k).forEach(function (i) { i.checked = want.indexOf(i.value) >= 0; });
+    });
+    var asked = parseInt(params.get('guests'), 10);
+    guests.value = asked >= 1 && asked <= MAX ? String(asked) : '';
+    var shown = STEP;
+    var state = history.state;  // Back to this page: as many stays as were shown
+    if (state && typeof state.shown === 'number' && state.shown > STEP && state.shown <= cards.length + STEP) shown = state.shown;
+
+    function fits(card) {
+      var places = values('place'), kinds = values('type'), musts = values('with'), n = wanted();
+      var types = (card.getAttribute('data-type') || '').split(' ');
+      var has = (card.getAttribute('data-features') || '').split(' ');
+      var takes = parseInt(card.getAttribute('data-guests'), 10);
+      return (!places.length || places.indexOf(card.getAttribute('data-place')) >= 0) &&
+        (!kinds.length || kinds.some(function (k) { return types.indexOf(k) >= 0; })) &&
+        (!n || !takes || takes >= n) &&
+        musts.every(function (m) { return has.indexOf(m) >= 0; });
+    }
+    function picked() {  // every choice, in the order of the bar: what its tag says and how to let it go
+      var out = [];
+      ['place', 'type'].forEach(function (k) {
+        chosen(k).forEach(function (i) { out.push({ text: i.getAttribute('data-name'), drop: function () { i.checked = false; } }); });
+      });
+      if (wanted()) out.push({ text: say(guests, wanted()), drop: function () { guests.value = ''; } });
+      chosen('with').forEach(function (i) { out.push({ text: i.getAttribute('data-name'), drop: function () { i.checked = false; } }); });
+      return out;
+    }
+    function summary(toggle, items) {  // what a closed panel shows: "Any destination", "Lech am Arlberg", "Lech am Arlberg +1"
+      var value = $('[data-filter-value]', toggle), name = document.createElement('span');
+      value.textContent = '';
+      name.className = 'filter-value-name';
+      name.textContent = items.length ? items[0] : value.getAttribute('data-any');
+      value.appendChild(name);
+      if (items.length > 1) {  // the count in its own box: a long name is cut short, never the "+1"
+        var rest = document.createElement('span');
+        rest.className = 'filter-value-more';
+        rest.textContent = '+' + (items.length - 1);
+        value.appendChild(document.createTextNode(' '));
+        value.appendChild(rest);
       }
     }
-    buttons.forEach(function (b) {
-      b.addEventListener('click', function () {
-        var kind = b.getAttribute('data-filter-type');
-        state.type = kind && state.type === kind ? '' : kind;  // a pressed type, pressed again, lets go: all show
-        write();
-        apply();
+    function query() {  // the choice as the address puts it, other keys kept
+      var q = new URLSearchParams(location.search), mine = { place: values('place').join(','), type: values('type').join(','),
+        guests: wanted() ? String(wanted()) : '', 'with': values('with').join(',') };
+      Object.keys(mine).forEach(function (k) { q.delete(k); });
+      Object.keys(mine).forEach(function (k) { if (mine[k]) q.set(k, mine[k]); });  // in the order of the bar
+      var s = q.toString().replace(/%2C/g, ',');
+      return s ? '?' + s : '';
+    }
+    var writing = null;
+    function put() {
+      writing = null;
+      try {
+        history.replaceState({ shown: shown }, '', location.pathname + query() + (legacy ? '' : location.hash));
+      } catch (err) { /* too many changes at once (Safari and Firefox count them): the next one writes it */ }
+    }
+    function write(soon) {  // at once, or a quarter of a second after the last step of the guests (true)
+      var s = query();
+      langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });  // the same choice in another language
+      window.clearTimeout(writing);
+      if (soon === true) writing = window.setTimeout(put, 250);
+      else put();
+    }
+    function apply() {
+      var fitting = cards.filter(fits);
+      cards.forEach(function (c) { c.hidden = fitting.indexOf(c) < 0 || fitting.indexOf(c) >= shown; });
+      var n = fitting.length, items = picked();
+      count.textContent = say(count, n);
+      shows.forEach(function (b) { b.textContent = say(b, n); });
+      more.hidden = n <= shown;
+      if (empty) empty.hidden = n > 0;
+      if (emptyLink) {  // "Tell us what you need" takes the places and the types into the enquiry
+        var q = [];
+        if (values('place').length) q.push('destination=' + values('place').join(','));
+        if (values('type').length) q.push('type=' + values('type').join(','));
+        emptyLink.href = enquire + (q.length ? '?' + q.join('&') : '');
+      }
+      tags.textContent = '';
+      items.forEach(function (it) {
+        var li = document.createElement('li'), b = document.createElement('button'), x = document.createElement('span');
+        b.type = 'button';
+        b.className = 'filter-tag';
+        b.textContent = it.text;
+        b.setAttribute('aria-label', tags.getAttribute('data-remove').split('{x}').join(it.text));
+        x.setAttribute('aria-hidden', 'true');
+        x.textContent = '×';
+        b.appendChild(x);
+        b.addEventListener('click', function () {
+          var at = $$('.filter-tag', tags).indexOf(b);
+          it.drop();
+          changed();
+          var left = $$('.filter-tag', tags);  // the focus goes to the next tag, or to the count when none is left
+          (left[Math.min(at, left.length - 1)] || count).focus();
+        });
+        li.appendChild(b);
+        tags.appendChild(li);
+      });
+      tags.hidden = !items.length;
+      clears.forEach(function (c) { c.hidden = !items.length && !!c.closest('[data-stay-result]'); });  // the sheet keeps its own
+      openerN.textContent = items.length;
+      openerN.hidden = !items.length;
+      toggles.forEach(function (t) {
+        var k = t.getAttribute('data-filter-toggle');
+        summary(t, k === 'guests' ? (wanted() ? [say(guests, wanted())] : []) : chosen(k).map(function (i) { return i.getAttribute('data-name'); }));
+      });
+      var b = $('[data-filter-show]', bar), w = b.offsetWidth;  // its width only grows: the panels under the bar stay put
+      if (w > (parseFloat(b.style.minWidth) || 0)) b.style.minWidth = w + 'px';
+    }
+    function changed(soon) { shown = STEP; apply(); write(soon); }
+
+    /* the panels: one open at a time */
+    function panelOf(t) { return document.getElementById(t.getAttribute('aria-controls')); }
+    function open() { return toggles.filter(function (t) { return t.getAttribute('aria-expanded') === 'true'; })[0]; }
+    function close(t, back) {
+      if (!t) return;
+      t.setAttribute('aria-expanded', 'false');
+      panelOf(t).hidden = true;
+      if (back) t.focus();
+    }
+    function reveal(t) {  // a panel that opens below the fold comes into view, its button no higher than under the header
+      var over = panelOf(t).getBoundingClientRect().bottom - window.innerHeight + 16;
+      if (over <= 0) return;
+      var header = $('.site-header'), top = header ? Math.max(header.getBoundingClientRect().bottom, 0) : 0;
+      var by = Math.min(over, t.getBoundingClientRect().top - top - 8);
+      if (by > 0) window.scrollBy({ top: by, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+    toggles.forEach(function (t) {
+      t.addEventListener('click', function () {
+        var was = open();
+        close(was);
+        if (was === t) return;
+        t.setAttribute('aria-expanded', 'true');
+        panelOf(t).hidden = false;
+        reveal(t);
       });
     });
-    select.addEventListener('change', function () { state.place = select.value; write(); apply(); });
-    clear.addEventListener('click', function () { state.type = ''; state.place = ''; write(); apply(); buttons[0].focus(); });
-    if (params.has('type') || params.has('place') || legacy) write();  // a value the page does not know leaves the address
+    box.addEventListener('focusout', function (ev) {  // the keyboard leaves an open panel: it closes, and covers nothing
+      var t = open();
+      if (t && !sheet.open && ev.relatedTarget && !t.parentNode.contains(ev.relatedTarget)) close(t);
+    });
+    $$('[data-filter-done]', box).forEach(function (b) {
+      b.addEventListener('click', function () { close(open(), true); });
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && open() && !sheet.open) close(open(), box.contains(document.activeElement));
+    });
+    document.addEventListener('click', function (ev) {
+      var t = open();
+      if (t && !t.parentNode.contains(ev.target)) close(t);
+    });
+
+    /* below 64rem: the same panels, all open, in a sheet */
+    function toSheet() {  // in the sheet every panel shows, one under the other
+      sheetBody.appendChild(panels);
+      toggles.forEach(function (t) { panelOf(t).hidden = false; });
+    }
+    function toBar() {
+      toggles.forEach(function (t) { t.setAttribute('aria-expanded', 'false'); panelOf(t).hidden = true; });
+      if (panels.parentNode !== bar) bar.insertBefore(panels, bar.firstChild);  // moved again, a focused button would lose it
+    }
+    opener.addEventListener('click', function () {
+      close(open());
+      toSheet();
+      if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
+      opener.setAttribute('aria-expanded', 'true');
+    });
+    function shut() { if (sheet.close) sheet.close(); else { sheet.removeAttribute('open'); onClose(); } }
+    function onClose() {
+      toBar();
+      opener.setAttribute('aria-expanded', 'false');
+    }
+    sheet.addEventListener('close', onClose);
+    sheet.addEventListener('click', function (ev) { if (ev.target === sheet) shut(); });  // the backdrop
+    $$('[data-filter-close]', sheet).forEach(function (b) { b.addEventListener('click', shut); });
+    var onNarrow = function () {
+      close(open());
+      if (narrow.matches || !sheet.open) return;
+      var had = document.activeElement, f = sheet.contains(had) && had.closest('.filter');
+      shut();
+      onClose();  // at once, not when the close event comes: the focus needs the bar back
+      ((f && $('[data-filter-toggle]', f)) || toggles[0]).focus();  // the Filters button is hidden at this width
+    };
+    if (narrow.addEventListener) narrow.addEventListener('change', onNarrow); else narrow.addListener(onNarrow);
+
+    /* the choices */
+    KEYS.forEach(function (k) { inputs(k).forEach(function (i) { i.addEventListener('change', changed); }); });
+    guests.addEventListener('input', function () { changed(true); });
+    guests.addEventListener('change', function () { guests.value = wanted() ? String(wanted()) : ''; });  // 150 shows 99, 0 nothing
+    $$('[data-step]', box).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var n = wanted() + parseInt(b.getAttribute('data-step'), 10);
+        guests.value = n >= 1 ? String(Math.min(n, MAX)) : '';
+        changed(true);
+      });
+    });
+    shows.forEach(function (b) {
+      b.addEventListener('click', function () {
+        close(open());
+        if (sheet.open) shut();
+        result.scrollIntoView({ block: 'start' });
+        count.focus();
+      });
+    });
+    clears.forEach(function (c) {
+      c.addEventListener('click', function () {
+        KEYS.forEach(function (k) { inputs(k).forEach(function (i) { i.checked = false; }); });
+        guests.value = '';
+        changed();
+        if (!sheet.open) count.focus();
+      });
+    });
+    more.addEventListener('click', function () {
+      var first = cards.filter(fits)[shown];
+      shown += STEP;
+      apply();
+      write();
+      var link = first && $('.card-link', first);  // the focus goes to the first stay just shown
+      if (link) link.focus();
+    });
+    if (params.has('type') || params.has('place') || params.has('guests') || params.has('with') || legacy) write();
+    else history.replaceState({ shown: shown }, '', location.href);
+    legacy = null;  // the old #hotels and #chalets are read once; a later jump within the page keeps its #
+    /* a jump within the page (the skip link) opens a history entry of its own: Back or Forward to an entry of this page
+       keeps the choice as it is, and the entry shown gets its address at once */
+    window.addEventListener('popstate', function () { write(); });
+    window.addEventListener('pagehide', function () { if (writing) { window.clearTimeout(writing); put(); } });
     box.hidden = false;
+    result.hidden = false;
     apply();
+    langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + location.search); });
   }
 
   function ready() {

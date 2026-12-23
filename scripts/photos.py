@@ -6,6 +6,7 @@ the size it needs, at a quality that keeps the photo sharp.
     uv run --with pillow python scripts/photos.py site <source> <assets/img/... base> [--widths 800,1600,2400] [--aspect 3:2] [--focus 0.5,0.4] [--partner <slug>]
     uv run --with pillow python scripts/photos.py stay <partner-slug> <name> <source> [--aspect 3:2] [--focus x,y]
     uv run --with pillow python scripts/photos.py rebuild [<assets/img/... prefix>]
+    uv run --with pillow python scripts/photos.py small [<assets/img/... folder>]
     uv run --with pillow python scripts/photos.py brand
 
 <source> is a file in this repository, a path relative to the material folder (`material_root` in
@@ -14,6 +15,10 @@ commit ("git:<commit>:<path>"). The source path never enters the repository: eve
 photo is logged with its source and crop in photo-sources.json in the library folder (outside
 the repository), and `rebuild` processes them all again from the originals, for instance after
 a change of the sizes or the quality below.
+
+The photos of a folder in SMALL get one more, smaller file (the destinations: 400 px, for the photos
+of the filter Where on Where to stay). `small` writes it for the photos already there, from the
+largest file of each; `site` and `rebuild` write it from the original.
 
 `stay`, and `site --partner <slug>` for a photo a partner gave us for a destination page, process the
 photo only when the permission register says `site: yes` and `photos: yes` for that partner (the
@@ -39,6 +44,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 Image.MAX_IMAGE_PIXELS = 400_000_000  # the partners' originals reach 200 megapixels; the decompression-bomb guard stays on
 WIDTHS = (800, 1600, 2400)
+SMALL = {'assets/img/destinations/': 400}  # folders whose photos also show small (the filter Where): one file more
 QUALITIES = (84, 80, 76, 72)            # tried in this order until the file fits its limit
 
 
@@ -143,14 +149,40 @@ def process(source, base, widths, aspect=None, focus=(0.5, 0.5)):
         if re.fullmatch(re.escape(stem) + r'-\d+\.webp', os.path.basename(old)):  # the base's own sizes, not laax-snowpark-*
             os.remove(old)
     out = []
-    for i, width in enumerate(widths):
-        if i and img.width <= widths[i - 1] * 1.1:
+    small = small_width(base)
+    for width in ([small] if small and small < widths[0] else []) + list(widths):  # the small file first, if any
+        if width in widths and widths.index(width) and img.width <= widths[widths.index(width) - 1] * 1.1:
             break  # the original is hardly wider than the previous file: a larger one would add nothing (1920 px originals get one)
         target = os.path.join(ROOT, f'{base}-{width}.webp')
         size, nbytes, q = save_webp(img, target, width)
         out.append(f'{os.path.relpath(target, ROOT)}  {size[0]}x{size[1]}  q{q}  {nbytes // 1024} KB')
     for line in out:
         print('wrote', line.replace(os.sep, '/'))
+
+
+def small_width(base):
+    """The width of the small file for a photo in one of the SMALL folders, else None."""
+    base = base.replace(os.sep, '/')
+    return next((w for folder, w in SMALL.items() if base.startswith(folder)), None)
+
+
+def small(folder):
+    """Write the small file of every photo in a SMALL folder from its largest file (a photo already processed)."""
+    folder = folder.replace(os.sep, '/').rstrip('/') + '/'
+    width = small_width(folder)
+    if not width:
+        fail(f'{folder} is not one of the folders in SMALL: {", ".join(SMALL)}')
+    files = {}
+    for path in glob.glob(os.path.join(ROOT, folder, '*.webp')):
+        m = re.fullmatch(r'(.+)-(\d+)\.webp', os.path.basename(path))
+        if m and int(m.group(2)) != width:
+            files.setdefault(m.group(1), []).append((int(m.group(2)), path))
+    for stem, sizes in sorted(files.items()):
+        largest = max(sizes)[1]
+        with Image.open(largest) as im:
+            im.load()
+            size, nbytes, q = save_webp(im.convert('RGB'), os.path.join(ROOT, folder, f'{stem}-{width}.webp'), width)
+        print(f'wrote {folder}{stem}-{width}.webp  {size[0]}x{size[1]}  q{q}  {nbytes // 1024} KB  (from {os.path.basename(largest)})')
 
 
 def log_path():
@@ -273,6 +305,8 @@ def main(argv):
             if 'widths' not in opts and entry['kind'] == 'stay':
                 entry['widths'] = list(WIDTHS)
             run(base, entry)
+    elif argv[0] == 'small':
+        small(args[0] if args else next(iter(SMALL)))
     elif argv[0] == 'brand':
         brand()
     else:

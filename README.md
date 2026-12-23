@@ -67,7 +67,8 @@ the sources, `_site/` is the build.
    nothing it uses the bundled Chromium, as in CI). `tests/test_enquiry.py` covers the enquiry form
    (its choices, the link in and out, every enquiry link of the site, the checks, the message in four
    languages, time zones, no script), `test_guides.py` the guides in three languages, `test_stay.py`
-   "Where to stay", `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
+   "Where to stay" (the order, the filters and their address, the phone's sheet, "Show more
+   stays"), `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
    Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
    the stay pages) and the way it takes, from the catalog to a filled-in form, `test_shortlist.py` the
    visitor's list ("Add to my enquiry": the buttons, the header count, the form filled in from the
@@ -88,6 +89,9 @@ A destination's photo is freely licensed (`credit`, `license`, `source_url`, `li
 `content/destinations.json`) or given by a partner whose register line allows photos: then it is
 made with `photos.py site <original> assets/img/destinations/<name> --partner <slug>` (which asks the
 register), names the partner (`"partner": "<slug>"`) and carries the partner's `credit`, with no licence.
+A destination's photo also gets a 400 px file for the filter Where on "Where to stay": `site` and
+`rebuild` write it, `photos.py small` writes it for the photos already there. Those small photos
+share one credit line under the filters ("Photos: …").
 The wordmark: `uv run --with pillow python scripts/photos.py brand` colours `brand/everflow-wordmark.svg`
 for the header and the footer and cuts the icons from the PNG.
 
@@ -99,10 +103,27 @@ every stay card shows three labels, the way to the slopes (`ski_access`) and the
 to add to the card's sentence, not to repeat it: a hotel and a collection have exactly three (a
 collection's speak for its houses: "Some ski-in/ski-out"), a house at least three (its card shows the
 first three, its block on the collection's page all). Every value stands in the partner's material
-(`library.py verify`); a value that cannot be checked stays out. "Where to stay" lists every stay
-in the order of the file, with filters by type and destination that keep their state in the
-address (`/stay/?type=chalet&place=megeve`); every stay has a button that opens the enquiry with
-the stay filled in (`/enquire/?destination=…&stay=…&house=…&type=…`).
+(`library.py verify`); a value that cannot be checked stays out. Every hotel and house also has
+`features`, the must-haves the filters ask for, in this order: `ski-in`, `pool`, `spa` (a sauna, a
+hammam or a spa), `hot-tub`, `gym`; `[]` when it has none, none on a collection. The build stops when
+the key is missing or when none of the stay's own texts (its card and labels, its description, its
+photo captions) has a word for it. The word alone does not settle it: a pool in the village or a
+sauna in one apartment of the building does not count, and that is for whoever adds the stay to judge.
+
+"Where to stay" shows twelve stays, then "Show more stays". The destinations take turns, in the
+order of "Where" (the featured ones first), and so do the partners within a destination. The bar
+above asks four questions, Where (the destinations with stays, as photos), Type, Guests and
+Must-haves, each in a panel of its own (one open at a time; Escape, a click outside and "Done"
+close it); below 64rem a "Filters" button opens the same panels in a sheet. A stay shows when it
+has one of the destinations chosen and one of the types, all the must-haves chosen, and room for
+the guests (a stay without a number of guests stays). The choice lives in the address, which Back
+and the language menu keep, and the history entry notes how many stays are shown:
+
+    /stay/?place=lech,megeve&type=chalet&guests=10&with=ski-in,pool
+
+The older `?type=chalet&place=megeve`, `#hotels` and `#chalets` still work. Without script every
+stay shows. Every stay has a button that opens the enquiry with the stay filled in
+(`/enquire/?destination=…&stay=…&house=…&type=…`).
 
 The enquiry form is built from the same content, as choices a person or an AI agent can read: each
 option is a checkbox whose `name` is the key and whose `value` is the slug in `content/` (for a
@@ -209,11 +230,13 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   stays and the day of the last change, no identifier, at most six (on the form as on the buttons), deleted after
   30 days without a change (privacy policy 3.2). The enquiry form follows it while it exists and never starts one
   by itself; a stay that is no longer on the site leaves it when the form opens. The enquiry page's history entry
-  (history.state) notes which ticks the link brought and which the list did, so a reload or Back keeps them apart.
+  (history.state) notes which ticks the link brought and which the list did, so a reload or Back keeps them apart;
+  the one of "Where to stay" notes how many stays are shown, so Back returns to the same list.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
-  photos a partner gave us. `scripts/check.py` fails otherwise.
+  photos a partner gave us. The small destination photos in the filters of "Where to stay" share
+  one line ("Photos: …") that carries each one's credit. `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
   e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser.
   Once the Worker in `worker/` is switched on, the form sends the enquiry through it to our enquiry
