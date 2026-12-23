@@ -95,8 +95,10 @@ A stay (`content/partners.json`) has a `type`: `hotel`, `chalet` or `apartment`,
 is more than one, the main one first. A house of a collection (`residences`) also has its key facts
 (`guests`, `bedrooms`, `bathrooms`, `size_m2`: a number, a range such as `12–16`, or `about 800`),
 `ski_access`, up to four `highlights`, a one-sentence `card` and a two- or three-sentence `about`;
-a hotel has `ski_access` and `highlights`, three at most together: the labels its card shows, chosen
-to add to the card's sentence, not to repeat it. Every value stands in the partner's material
+every stay card shows three labels, the way to the slopes (`ski_access`) and the `highlights`, chosen
+to add to the card's sentence, not to repeat it: a hotel and a collection have exactly three (a
+collection's speak for its houses: "Some ski-in/ski-out"), a house at least three (its card shows the
+first three, its block on the collection's page all). Every value stands in the partner's material
 (`library.py verify`); a value that cannot be checked stays out. "Where to stay" lists every stay
 in the order of the file, with filters by type and destination that keep their state in the
 address (`/stay/?type=chalet&place=megeve`); every stay has a button that opens the enquiry with
@@ -146,9 +148,13 @@ Español, Português, Deutsch) leads to the same page in each language; only the
 address (`404.html`, one for the whole site) is English, and its menu leads to each home page. A
 link on a page in one language never leads to a page in another (`tests/test_languages.py`).
 
-The home page has a section for guests from Brazil and Argentina (coaching in Portuguese and
-Spanish, the flights, Las Leñas, the guide written for them); on the Spanish and Portuguese home
-pages it comes right after the hero.
+The Spanish and Portuguese home pages have a section for guests from Brazil and Argentina (coaching
+in Portuguese and Spanish, the flights, Las Leñas, the guide written for them), right after the hero;
+the English and German home pages leave it out. The guide itself is in every language.
+
+The home page shows first the six destinations `featured` in `content/destinations.json`, and the
+featured experiences four to a row (two by two on a tablet), like the four guides. "Destinations"
+lists the countries in the order of the file and, within each, the places with a stay of ours first.
 
 For AI assistants and agents, built from the content like the pages and in English:
 `_site/llms.txt` sums the site up, and says first how to request a proposal (the form, the link

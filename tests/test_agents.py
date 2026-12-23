@@ -93,7 +93,7 @@ check('Disallow: /api/' not in read('robots.txt'), 'robots.txt leaves /api/ open
 # ---------------------------------------------------------------- the catalog
 cat = json.loads(read('api/catalog.json'))
 houses = [(s['slug'], h) for s in cat['stays'] for h in s.get('houses', [])]
-check([d['slug'] for d in cat['destinations']] == [p['slug'] for p in build.PLACES], f'catalog: every destination ({len(build.PLACES)}), in the order of the site')
+check([d['slug'] for d in cat['destinations']] == [p['slug'] for p in build.PLACES], f'catalog: every destination ({len(build.PLACES)}), in the order of content/destinations.json')
 check([s['slug'] for s in cat['stays']] == [p['slug'] for p in build.PARTNERS], f'catalog: every stay ({len(build.PARTNERS)})')
 check([h['name'] for _, h in houses] == [r['name'] for p in build.PARTNERS for r in p.get('residences', [])], f'catalog: every house ({len(houses)})')
 check([x['slug'] for x in cat['interests']] == [x['slug'] for x in build.EXPERIENCES] and [t['slug'] for t in cat['types']] == list(build.STAY_TYPES),

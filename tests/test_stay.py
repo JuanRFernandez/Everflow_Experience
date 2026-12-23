@@ -109,6 +109,24 @@ with sync_playwright() as pw:
     focused = pg.evaluate('document.activeElement.getAttribute("data-filter-type")')
     check(focused == '' and visible_cards(pg) == total, 'keyboard: "Clear filters" shows all and the focus goes to "All"')
 
+    # ---- the head of the page (the same three lines as the stays on the home page) and three labels on every card
+    pg.goto(BASE + '/stay/')
+    head = pg.eval_on_selector_all('.page-head .eyebrow, .page-head h1', 'els => els.map(e => e.textContent.trim())')
+    check(head == ['Where we host our guests', 'Lodging tailored to your stay.'], f'the head of /stay/ is the home page\'s ({head})')
+    labels = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.querySelectorAll(".chip").length)')
+    check(len(labels) == total and set(labels) == {3}, f'every stay card shows three labels ({sorted(set(labels))})')
+    pg.goto(BASE + '/')
+    labels = pg.eval_on_selector_all('#stay .card', 'els => els.map(e => e.querySelectorAll(".chip").length)')
+    check(labels == [3] * 6, f'the six stays on the home page, collections included, show three labels each ({labels})')
+    for w, per_row in ((1280, 4), (1100, 2), (800, 2), (390, 1)):  # four cards in a row, two by two below 72rem
+        c = browser.new_context(viewport={'width': w, 'height': 900})
+        p4 = c.new_page()
+        p4.goto(BASE + '/')
+        for sid in ('experiences', 'guides'):
+            tops = p4.eval_on_selector_all(f'#{sid} .grid > .card', 'els => els.map(e => Math.round(e.getBoundingClientRect().top))')
+            check(len(tops) == 4 and tops.count(tops[0]) == per_row, f'home at {w}px: the four {sid} cards, {per_row} to a row ({tops})')
+        c.close()
+
     # ---- Courchevel: every house of the collection is a stay there, and the destination shows the collection
     partners = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
     houses = len(next(p for p in partners if p['slug'] == 'chalets-courchevel')['residences'])

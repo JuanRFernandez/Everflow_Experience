@@ -1,11 +1,6 @@
 {
   "countries": [
     {
-      "slug": "switzerland",
-      "name": "Switzerland",
-      "lead": "Glaciers, car-free villages and the classic resorts of the Swiss Alps."
-    },
-    {
       "slug": "austria",
       "name": "Austria",
       "lead": "Tyrol and the Arlberg: old ski towns, big ski areas and quiet high plateaus."
@@ -16,14 +11,19 @@
       "lead": "Chalet villages below Mont Blanc and the high slopes of Les 3 Vallées."
     },
     {
-      "slug": "italy",
-      "name": "Italy",
-      "lead": "The Dolomites: big views, long lunches and skiing between the peaks."
+      "slug": "switzerland",
+      "name": "Switzerland",
+      "lead": "Glaciers, car-free villages and the classic resorts of the Swiss Alps."
     },
     {
       "slug": "germany",
       "name": "Germany",
       "lead": "The Zugspitze, the Berchtesgaden Alps, and Munich for a city night before or after the snow."
+    },
+    {
+      "slug": "italy",
+      "name": "Italy",
+      "lead": "The Dolomites: big views, long lunches and skiing between the peaks."
     },
     {
       "slug": "argentina",
@@ -33,10 +33,10 @@
   ],
   "featured": [
     "lech",
-    "st-moritz",
-    "megeve",
-    "zermatt",
     "courchevel",
+    "laax",
+    "engelberg",
+    "megeve",
     "kitzbuehel"
   ],
   "places": [
@@ -643,7 +643,7 @@
       "when": "All year. In winter a city night fits easily at the start or end of a ski week; the Christmas markets run through Advent.",
       "how": "Munich Airport has direct flights from across Europe and overseas. From the airport, the city centre is about 40 to 45 minutes by train or car.",
       "seo_title": "Munich before or after the Alps — EverFlow Experience",
-      "seo_description": "The first and last night of an alpine week in Munich, with the hotel we know and the transfer to the mountains, planned by one host."
+      "seo_description": "The first and last night of an alpine week in Munich, with a hotel matched to your group and the transfer to the mountains, planned by one host."
     },
     {
       "slug": "las-lenas",

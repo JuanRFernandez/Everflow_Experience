@@ -33,6 +33,7 @@
   {
     "slug": "wellness-and-spa",
     "title": "Wellness and spa",
+    "featured": true,
     "text": "Spa time, massages and rest days, arranged with the hotels and spas we work with.",
     "image": "assets/img/experiences/wellness",
     "alt": "A wooden sauna with a window onto the forest"

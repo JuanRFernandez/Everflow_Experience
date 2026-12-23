@@ -55,11 +55,13 @@ missing, copy `scripts/library.example.json` to the repo root as `library.local.
    `card`, `lead`, `facts`, `why`, the partner's own programme under `arranges`, `provider`,
    `credit` exactly as the register writes it, and `photos`. A hotel also gets `type` (`hotel`,
    or a list such as `["hotel", "chalet"]`, the main one first), and `ski_access` and
-   `highlights`, three at most together: the labels its card shows, chosen to add to the card's
-   sentence. A collection lists its houses under `residences`, each with `type` (`chalet`
-   or `apartment`), `where`, the key facts `guests`, `bedrooms`, `bathrooms` and `size_m2` (a
-   number, a range such as `12–16`, or `about 800`), `ski_access`, `highlights`, a one-sentence
-   `card`, a two- or three-sentence `about`, and its photos; a house of more than one type
+   `highlights`, three together: the labels its card shows, chosen to add to the card's
+   sentence. A collection gets three `highlights` that hold for its houses ("Some
+   ski-in/ski-out", "Hammam in every chalet"), each backed by a quote per house, and lists its
+   houses under `residences`, each with `type` (`chalet` or `apartment`), `where`, the key facts
+   `guests`, `bedrooms`, `bathrooms` and `size_m2` (a number, a range such as `12–16`, or
+   `about 800`), `ski_access` and `highlights` (three at least: the card shows the first three),
+   a one-sentence `card`, a two- or three-sentence `about`, and its photos; a house of more than one type
    names them in `kind` ("Chalet and apartments"), and `renderings: true` marks pictures that
    are renderings (the card and the text say so too). In the facts file such a value
    carries `house`, `field` and `value` next to its quote. A value no document states stays

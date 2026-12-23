@@ -7,6 +7,11 @@
     "place": "lech",
     "location": "Lech, Oberlech and St. Christoph",
     "card": "Private chalets and apartments on the Arlberg, some with a butler and a private chef.",
+    "highlights": [
+      "Some ski-in/ski-out",
+      "Some with an indoor pool",
+      "Daily housekeeping"
+    ],
     "lead": "A collection of private chalets and apartments in Lech, Oberlech and St. Christoph on the Arlberg, for families and friends. Some sit right on the slopes; The Barn & Chalet Mimi come with a butler and a private chef.",
     "facts": [
       "Chalet Mimi in Oberlech: ski-in and ski-out in winter, for up to 14 guests, with a butler and a private chef",
@@ -410,7 +415,8 @@
         "size_m2": "about 800",
         "highlights": [
           "Sauna",
-          "Private lifts between floors"
+          "Private lifts between floors",
+          "Kitchens by David Linley"
         ],
         "card": "A landmark chalet in the hamlet of St. Christoph, with valley views from its elevated position.",
         "about": "In the small hamlet of St. Christoph, Skyfall has four apartments of 116 to 275 m² across four floors. The two largest can be combined through private lifts into one 550 m² residence for up to 21 guests. There are saunas, freestanding bathtubs and kitchens designed by David Linley.",
@@ -530,7 +536,8 @@
         "where": "Omesberg, Lech",
         "ski_access": "About 5 min walk to the lifts",
         "highlights": [
-          "Sauna"
+          "Sauna",
+          "Infrared cabin"
         ],
         "card": "A renovated house of six apartments in the quiet Omesberg area.",
         "about": "ULA Easy Stay is a lovingly renovated house in the quiet Omesberg area, about five minutes' walk from the centre of Lech and the lifts. Each of its six apartments has a living area, a kitchen and a private balcony with mountain views, and the whole house can also be taken as one. Guests share a sauna and an infrared cabin.",
@@ -755,6 +762,11 @@
     "place": "megeve",
     "location": "Megève",
     "card": "Twenty-two private chalets and apartments in and around Megève, for 4 to 18 guests.",
+    "highlights": [
+      "Some ski-in/ski-out",
+      "Many with an indoor pool",
+      "60–85 min from Geneva Airport"
+    ],
     "lead": "Private chalets and apartments in Megève: in the village, at Mont d'Arbois and around Le Jaillet, for families and groups of up to 18 guests. Geneva Airport is about an hour and a quarter away.",
     "facts": [
       "Twenty-two houses: twenty chalets and two apartments, for 4 to 18 guests",
@@ -1222,7 +1234,8 @@
         "size_m2": 340,
         "ski_access": "10 min walk to the slopes",
         "highlights": [
-          "Gym"
+          "Gym",
+          "Ski room"
         ],
         "card": "Large bay windows onto the mountains and the village, eight minutes' walk from the centre.",
         "about": "Chalet Etoile du Nord combines Alpine charm and modernity, eight minutes' walk from the village centre, with large bay windows looking out over the mountains and the village. All four bedrooms are en suite. It has a TV room, a fireplace in the living room, a ski room, a garage for one car and two outdoor parking spaces.",
@@ -1396,6 +1409,10 @@
         "bathrooms": 4,
         "size_m2": 180,
         "ski_access": "6 min walk to the slopes",
+        "highlights": [
+          "All bedrooms en suite",
+          "Close to shops and restaurants"
+        ],
         "card": "Chic and modern, five minutes' walk from the village centre.",
         "about": "Chalet Penelope is five minutes' walk from the centre of Megève, close to the shops, restaurants and slopes. The living area is bright, with large windows and a view. All four bedrooms are en suite.",
         "photos": [
@@ -2211,6 +2228,11 @@
     "place": "courchevel",
     "location": "Courchevel",
     "card": "Nine private chalets and apartments in Courchevel, for 3 to 16 guests.",
+    "highlights": [
+      "Within 220 m of the slopes",
+      "Hammam in every chalet",
+      "Two are ski-in/ski-out"
+    ],
     "lead": "Six chalets, a penthouse and two apartments in Courchevel, most of them in Courchevel 1850, all within 220 m of the slopes, for families and groups of 3 to 16 guests. Geneva Airport is about 2 hours 20 minutes away by car.",
     "facts": [
       "Nine houses: six chalets, a penthouse and two apartments, for 3 to 16 guests",
@@ -2328,9 +2350,9 @@
         "size_m2": 717,
         "ski_access": "220 m to the slopes",
         "highlights": [
-          "Pool",
           "Sauna",
           "Hammam",
+          "Pool",
           "Cinema room"
         ],
         "card": "A chalet on five levels, 220 m from the Front de Neige lift and 150 m from the centre, with a pool and a home cinema.",
@@ -2386,9 +2408,9 @@
         "bedrooms": 7,
         "size_m2": 450,
         "highlights": [
-          "Nordic bath",
           "Hammam",
           "Massage room",
+          "Nordic bath",
           "Games room"
         ],
         "card": "A modern wooden chalet close to the slopes, in a quiet setting, with a Nordic bath and a games room.",
@@ -2561,10 +2583,10 @@
         "size_m2": 680,
         "ski_access": "Ski-in/ski-out",
         "highlights": [
-          "Sauna",
-          "Hot tub",
           "Indoor pool in the residence",
-          "Gym in the residence"
+          "Gym in the residence",
+          "Sauna",
+          "Hot tub"
         ],
         "card": "A new penthouse on three levels, on the sixth floor of a residence on the slopes, with its own sauna and hot tub.",
         "about": "A new penthouse on the slopes of Courchevel 1850: on the sixth floor of a residence, spread over three levels. It has a fireplace, balconies, and its own sauna, hot tub and massage room. The residence has an indoor pool, a sauna, a hammam and a room for fitness and yoga.",
@@ -2621,10 +2643,10 @@
         "size_m2": 189,
         "ski_access": "50 m to the slopes",
         "highlights": [
-          "Indoor pool in the residence",
           "Sauna in the residence",
           "Hammam in the residence",
-          "Gym in the residence"
+          "Gym in the residence",
+          "Indoor pool in the residence"
         ],
         "card": "A new apartment with four suites, 50 m from the slopes, in a residence with a 22 m indoor pool.",
         "about": "A new apartment 50 m from the slopes of Les 3 Vallées, near the centre of Courchevel 1850. The living room and most of the bedrooms open onto a private terrace. The residence has a ski room with direct access to the slopes, a 22 m indoor pool, a sauna, a hammam, a fitness and yoga room and a games room.",
@@ -2916,7 +2938,7 @@
     "ski_access": "Shuttle to the cable car, 3 min",
     "highlights": [
       "Ski school contact in the lobby",
-      "Babysitting on request"
+      "Infinity pool"
     ],
     "lead": "A luxury hotel with Kempinski five-star service in Engelberg, the monastery village at the foot of the Titlis, with the train station 60 m from the door. Set up for families and ski days: the Kempinski Kids Club and a kids' pool, babysitting on request, a contact of the ski school in the lobby, a locker in the ski cellar for every room, and the hotel's ski shuttle to the cable car.",
     "facts": [
@@ -3049,7 +3071,8 @@
     "card": "A five-star hotel just above Kitzbühel, with a 3,000 m² spa and its own shuttle to the lifts.",
     "highlights": [
       "Indoor and outdoor pool",
-      "9-hole golf course"
+      "9-hole golf course",
+      "10 min walk to the centre"
     ],
     "lead": "A five-star hotel just above Kitzbühel, a ten-minute walk from the centre. In winter the hotel's own shuttle runs to the cable car valley station; in summer a 9-hole golf course starts at the door.",
     "facts": [
@@ -3129,7 +3152,8 @@
     "card": "Munich's grand hotel since 1858, on Maximilianstraße.",
     "highlights": [
       "The Munich Eras",
-      "Presidential suites"
+      "Presidential suites",
+      "Rooftop sauna"
     ],
     "lead": "Munich's grand hotel since 1858, on Maximilianstraße. The natural first or last night of an alpine week: arrive, settle in, and let the city set the tone before the mountains.",
     "facts": [
