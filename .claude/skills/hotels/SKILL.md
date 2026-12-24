@@ -66,6 +66,12 @@ missing, copy `scripts/library.example.json` to the repo root as `library.local.
    are renderings (the card and the text say so too). In the facts file such a value
    carries `house`, `field` and `value` next to its quote. A value no document states stays
    out, and so does one the documents contradict; Juan hears about both.
+   Every hotel and house also gets `features`, the must-haves the filters of "Where to stay" ask
+   for, in this order: `ski-in`, `pool`, `spa` (a sauna, a hammam or a spa), `hot-tub`, `gym`;
+   `[]` when it has none, and no `features` on a collection. The build stops when none of the
+   stay's own texts (card, labels, description, photo captions) has a word for one of them, but
+   it cannot tell whose pool a text names: a pool in the village or a sauna in one apartment of
+   the building does not count, so check each one yourself.
 4. Photos only when the register says `photos: yes`:
    `uv run --with pillow python scripts/photos.py stay <partner> <name> "<original under the material folder>"`
    (a photo inside a zip: `"<zip>::<member>"`). A photo the partner gives for a destination page:

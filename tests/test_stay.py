@@ -3,6 +3,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 from urllib.parse import parse_qs, unquote, urlparse
@@ -39,6 +40,15 @@ def visible_cards(pg):
     return pg.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => !e.hidden).length')
 
 
+def until(pg, expression, seconds=3):
+    """Wait until the expression holds in the page (wait_for_function evaluates strings, which the site's CSP refuses)."""
+    for _ in range(int(seconds * 20)):
+        if pg.evaluate(expression):
+            return True
+        pg.wait_for_timeout(50)
+    return False
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.environ.get('BROWSER_CHANNEL', 'chrome') or None, headless=True)
     ctx = browser.new_context(viewport={'width': 1280, 'height': 900})
@@ -46,68 +56,266 @@ with sync_playwright() as pw:
     errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
 
-    # ---- filters
+    # ---- filters: Where | Type | Guests | Must-haves | Show N stays
+    partners = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
+    stays = [(p, r) for p in partners for r in (p.get('residences') or [None])]
+    WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'berchtesgaden', 'munich', 'las-lenas']
     pg.goto(BASE + '/stay/')
     total = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.length')
-    check(pg.is_visible('[data-stay-filters]'), 'filters are shown with the script')
-    check(visible_cards(pg) == total, f'all {total} stays show at first')
-    check(pg.inner_text('[data-filter-count]') == f'{total} stays', 'the count says every stay')
-    check(pg.get_attribute('[data-filter-type=""]', 'aria-pressed') == 'true', '"All" is pressed')
-    check(not pg.is_visible('[data-filter-clear]'), '"Clear filters" is hidden without a filter')
-    check(pg.evaluate('document.querySelector("[data-filter-place]").selectedIndex') == 0, 'the select shows "All destinations"')
+    check(total == len(stays), f'every hotel and every house is a card ({total})')
+    check(pg.is_visible('[data-filter-bar]') and not pg.is_visible('[data-filter-open]'), 'at 1280 px the bar shows, not the "Filters" button')
+    check(visible_cards(pg) == 12 and pg.is_visible('[data-show-more]'), f'twelve stays show at first, then "Show more stays" ({visible_cards(pg)})')
+    check(pg.inner_text('[data-filter-count]') == f'{total} stays' and pg.inner_text('.filter-bar [data-filter-show]') == f'Show {total} stays',
+          'the count and the button say every stay')
+    first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 10).map(e => e.dataset.place)')
+    check(first == WHERE, f'the first ten stays: one in each destination, in the order of Where ({first})')
+    order = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.dataset.place)')
+    check(order[10:13] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[10:14]})')
+    check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 12).map(e => e.querySelector(".card-title").textContent)')[10]
+          == 'Hotel & Chalet Aurelio', 'and within a destination its partners take turns: Lech\'s second stay is Aurelio, not a second chalet')
 
-    pg.click('[data-filter-type="chalet"]')
-    chalets = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => !e.hidden && e.dataset.type.split(" ").includes("chalet")).length')
-    check(visible_cards(pg) == chalets and chalets > 0, f'"Chalets" shows only chalets ({chalets})')
-    check('type=chalet' in pg.url, 'the address keeps the type')
-    check(pg.get_attribute('[data-filter-type="chalet"]', 'aria-pressed') == 'true', '"Chalets" is pressed')
-    check(pg.is_visible('[data-filter-clear]'), '"Clear filters" appears')
+    # the panels: one open at a time; Escape, a click outside and "Done" close it
+    pg.click('[data-filter-toggle="place"]')
+    picks = pg.eval_on_selector_all('#filter-place .place-pick', 'els => els.map(e => [e.querySelector("input").value, !!e.querySelector("img"), e.textContent.trim()])')
+    check([x[0] for x in picks] == WHERE and all(x[1] for x in picks), f'Where: the ten destinations with a stay, each a photo, the featured first ({[x[0] for x in picks]})')
+    credit = pg.inner_text('#filter-place [data-credits]')
+    check(credit.startswith('Photos: Lech am Arlberg © Florian Lindner · CC BY 2.5;') and '© LAAX | Mathias Wittwer' in credit,
+          f'their credits in one line ({credit[:80]})')
+    check(pg.get_attribute('[data-filter-toggle="place"]', 'aria-expanded') == 'true', 'its button says it is open')
+    pg.click('[data-filter-toggle="type"]')
+    check(pg.is_hidden('#filter-place') and pg.is_visible('#filter-type'), 'one panel open at a time')
+    pg.focus('#ft-hotel')  # the focus inside the panel, so that only the script can bring it back
+    pg.keyboard.press('Escape')
+    check(pg.is_hidden('#filter-type') and pg.evaluate('document.activeElement.dataset.filterToggle') == 'type',
+          'Escape closes it and gives the focus back to its button')
+    pg.click('[data-filter-toggle="with"]')
+    pg.click('h1')
+    check(pg.is_hidden('#filter-with'), 'a click outside closes it')
+    pg.click('[data-filter-toggle="guests"]')
+    pg.click('#filter-guests [data-filter-done]')
+    check(pg.is_hidden('#filter-guests'), '"Done" closes it')
 
-    pg.click('[data-filter-type="chalet"]')
-    check('type=' not in pg.url and visible_cards(pg) == total, 'pressing the pressed "Chalets" again shows all')
-    pg.click('[data-filter-type="chalet"]')
-    pg.select_option('[data-filter-place]', 'megeve')
-    n = visible_cards(pg)
-    check(n == 20, f'chalets in Megève: {n} (20 expected)')
-    check('place=megeve' in pg.url and 'type=chalet' in pg.url, 'the address keeps type and place')
-    check(pg.inner_text('[data-filter-count]') == f'{n} stays', 'the count follows')
+    # the control: Lech and Megève, chalet, 10 guests, ski-in/ski-out: six stays. Each click goes to the checkbox itself
+    pg.click('[data-filter-toggle="place"]')
+    pg.check('#fp-lech')
+    pg.check('#fp-megeve')
+    pg.click('[data-filter-toggle="type"]')
+    pg.check('#ft-chalet')
+    pg.click('[data-filter-toggle="guests"]')
+    for _ in range(10):
+        pg.click('#filter-guests [data-step="1"]')
+    pg.click('[data-filter-toggle="with"]')
+    pg.check('#fw-ski-in')
+    pg.keyboard.press('Escape')
+    names = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => !e.hidden).map(e => e.querySelector(".card-title").textContent)')
+    check(sorted(names) == sorted(['Chalet Mimi', 'Hotel & Chalet Aurelio', 'The Barn', 'Chalet Sun', 'Chalet des Sens', 'Chalet Divinity']),
+          f'the control: Lech + Megève, Chalet, 10 guests, Ski-in/ski-out gives Mimi, Aurelio, The Barn, Sun, des Sens, Divinity ({names})')
+    check(pg.inner_text('[data-filter-count]') == '6 stays' and pg.inner_text('.filter-bar [data-filter-show]') == 'Show 6 stays', 'the count says 6 stays')
+    check(urlparse(pg.url).query == 'place=lech,megeve&type=chalet&guests=10&with=ski-in', f'the address keeps the choice ({urlparse(pg.url).query})')
+    values = pg.eval_on_selector_all('[data-filter-value]', 'els => els.map(e => e.textContent)')
+    check(values == ['Lech am Arlberg +1', 'Chalet', '10 guests', 'Ski-in/ski-out'], f'each button shows its choice ({values})')
+    tags = pg.eval_on_selector_all('[data-filter-tags] .filter-tag', 'els => els.map(e => e.firstChild.textContent)')
+    check(tags == ['Lech am Arlberg', 'Megève', 'Chalet', '10 guests', 'Ski-in/ski-out'], f'a tag for every choice ({tags})')
+    label = pg.get_attribute('[data-filter-tags] .filter-tag >> nth=1', 'aria-label')
+    check(label == 'Remove: Megève', f'a tag says what it removes ({label})')
+    pg.click('[data-filter-tags] .filter-tag >> nth=1')
+    check(not pg.is_checked('#fp-megeve') and 'place=lech&' in pg.url and pg.evaluate('document.activeElement.firstChild.textContent') == 'Chalet',
+          'its × lets the choice go, and the focus moves to the next tag')
+    pg.click('[data-stay-result] [data-filter-clear]')
+    check(urlparse(pg.url).query == '' and visible_cards(pg) == 12 and pg.inner_text('[data-filter-count]') == f'{total} stays'
+          and pg.is_hidden('[data-stay-result] [data-filter-clear]'), '"Clear all" lets every choice go')
 
-    pg.reload()
-    check(visible_cards(pg) == 20 and pg.input_value('[data-filter-place]') == 'megeve'
-          and pg.get_attribute('[data-filter-type="chalet"]', 'aria-pressed') == 'true', 'a reload keeps the filters')
+    # within Where and Type one of the choices, between the questions and within Must-haves all of them
+    def fitting(query):
+        pg.goto(BASE + '/stay/?' + query)
+        return pg.inner_text('[data-filter-count]')
 
-    pg.goto(BASE + '/stay/?type=apartment')
-    apts = visible_cards(pg)
-    check(apts >= 2, f'"Apartments" shows apartments ({apts})')
+    def count(test):
+        n = sum(1 for p, r in stays if test(p, r if r is not None else p))
+        return f'{n} stay' if n == 1 else f'{n} stays'
+    check(fitting('type=hotel,apartment') == count(lambda p, x: {'hotel', 'apartment'} & set([x['type']] if isinstance(x['type'], str) else x['type'])),
+          'two types: a stay of either')
+    check(fitting('with=pool,gym') == count(lambda p, x: {'pool', 'gym'} <= set(x['features'])), 'two must-haves: a stay with both')
 
-    pg.goto(BASE + '/stay/?type=nonsense&place=atlantis')
-    check(visible_cards(pg) == total and urlparse(pg.url).query == '', 'unknown values are dropped from the address')
+    def takes(x):
+        return max([int(n) for n in re.findall(r'\d+', str(x.get('guests', '')))] or [0])
+    check(fitting('guests=20') == count(lambda p, x: takes(x) == 0 or takes(x) >= 20),
+          'guests: the stays that take as many, and those that do not say (a hotel)')
+    totals = pg.evaluate('''() => { const n = {}; document.querySelectorAll("#stay-grid > .card").forEach(c =>
+        (c.dataset.features || "").split(" ").filter(Boolean).forEach(f => { n[f] = (n[f] || 0) + 1; })); return n; }''')
+    check(totals == {'ski-in': 8, 'pool': 32, 'spa': 45, 'hot-tub': 24, 'gym': 23}, f'the must-haves of all stays ({totals})')
 
+    # old addresses, unknown values, nothing that fits
+    check(fitting('type=chalet&place=megeve') == '20 stays', 'an old address (?type=chalet&place=megeve) still works: 20 chalets in Megève')
+    check(fitting('place=lech&place=megeve') == count(lambda p, x: p['place'] in ('lech', 'megeve')), 'a key may also come twice')
+    pg.goto(BASE + '/stay/?type=nonsense&place=atlantis&guests=0&with=sauna')
+    check(urlparse(pg.url).query == '' and pg.inner_text('[data-filter-count]') == f'{total} stays', 'unknown values leave the address')
     pg.goto('about:blank')  # a new load: a jump within the same page would not run the script again
     pg.goto(BASE + '/stay/#hotels')
-    hotels = visible_cards(pg)
-    check('type=hotel' in pg.url and '#hotels' not in pg.url and 0 < hotels < total, f'an old #hotels link shows the hotels ({hotels})')
-
+    check('type=hotel' in pg.url and '#hotels' not in pg.url and pg.is_checked('#ft-hotel'), 'an old #hotels link chooses the hotels')
     pg.goto(BASE + '/stay/?type=hotel&place=megeve')
-    check(visible_cards(pg) == 0 and pg.is_visible('[data-filter-empty]'), 'no match: the empty note shows')
+    check(visible_cards(pg) == 0 and pg.is_visible('[data-filter-empty]') and pg.inner_text('[data-filter-count]') == '0 stays', 'no match: the empty note shows')
     href = pg.get_attribute('[data-filter-empty] a', 'href')
-    check(href == '/enquire/?destination=megeve&type=hotel', f'the empty note leads to the enquiry with the filters ({href})')
-    check(pg.inner_text('[data-filter-count]') == '0 stays', 'the count says 0 stays')
+    check(href == '/enquire/?destination=megeve&type=hotel', f'the empty note leads to the enquiry with the places and types ({href})')
 
-    # keyboard: Tab to "Hotels", Space; Clear by Enter returns the focus to "All"
+    # "Show more stays", Back from a stay, another language
     pg.goto(BASE + '/stay/')
-    pg.focus('[data-filter-type=""]')
+    pg.click('[data-show-more]')
+    check(visible_cards(pg) == 24 and pg.evaluate('history.state && history.state.shown') == 24, 'twelve more; the history entry keeps the number')
+    check(pg.evaluate('document.activeElement.closest(".card") === document.querySelectorAll("#stay-grid > .card")[12]'),
+          'the focus goes to the first stay just shown')
+    pg.click('#stay-grid > .card >> nth=20 >> .card-link')
+    pg.wait_for_url('**/stay/*/**')
+    pg.go_back()
+    pg.wait_for_url('**/stay/')
+    check(visible_cards(pg) == 24, f'Back from a stay: as many stays as before ({visible_cards(pg)})')
+    pg.goto(BASE + '/stay/?type=chalet&with=pool')
+    links = pg.eval_on_selector_all('.lang-list a', 'els => els.map(e => e.getAttribute("href"))')
+    check(links == ['/stay/?type=chalet&with=pool', '/es/stay/?type=chalet&with=pool', '/pt/stay/?type=chalet&with=pool', '/de/stay/?type=chalet&with=pool'],
+          f'the language menu keeps the choice ({links})')
+    pg.goto(BASE + links[3])
+    check(pg.is_checked('#ft-chalet') and pg.is_checked('#fw-pool') and pg.inner_text('[data-filter-count]').endswith('Unterkünfte'),
+          f'the German page opens with the same choice ({pg.inner_text("[data-filter-count]")})')
+
+    # the house's kicker like a hotel's: type, place, country
+    pg.goto(BASE + '/stay/')
+    kickers = pg.eval_on_selector_all('#stay-grid > .card', 'els => Object.fromEntries(els.map(e => [e.querySelector(".card-title").textContent, e.querySelector(".card-kicker").textContent]))')
+    check(kickers['Chalet Mimi'] == 'Chalet · Oberlech, Austria' and kickers['Chalet Alexandra'] == 'Chalet · Megève, France'
+          and kickers['Chalet B'] == 'Chalet · Courchevel 1850, France', f"a house says its place and country ({kickers['Chalet Alexandra']})")
+
+    # keyboard: Tab to Where, Enter opens it, Tab to the first destination, Space chooses it
+    pg.goto(BASE + '/stay/')
+    pg.focus('[data-filter-toggle="place"]')
+    pg.keyboard.press('Enter')
     pg.keyboard.press('Tab')
     pg.keyboard.press(' ')
-    try:
-        pg.wait_for_function("location.search.includes('type=hotel')", timeout=3000)
-    except Exception:
-        pass
-    check('type=hotel' in pg.url, 'keyboard: Tab and Space choose "Hotels"')
-    pg.focus('[data-filter-clear]')
+    check(pg.is_checked('#fp-lech') and 'place=lech' in pg.url, 'keyboard: Enter opens Where, Tab and Space choose Lech')
+    pg.focus('#filter-place [data-filter-done]')
+    pg.keyboard.press('Tab')
+    check(pg.is_hidden('#filter-place') and pg.get_attribute('[data-filter-toggle="place"]', 'aria-expanded') == 'false',
+          'keyboard: Tab out of the panel closes it, so it covers nothing the focus goes to')
+
+    # Back within the page (the skip link opens a history entry of its own) keeps the choice in the address
+    pg.goto('about:blank')
+    pg.goto(BASE + '/stay/')
+    pg.focus('.skip-link')
     pg.keyboard.press('Enter')
-    focused = pg.evaluate('document.activeElement.getAttribute("data-filter-type")')
-    check(focused == '' and visible_cards(pg) == total, 'keyboard: "Clear filters" shows all and the focus goes to "All"')
+    check(urlparse(pg.url).fragment == 'main', f'the skip link opens an entry of its own ({pg.url})')
+    pg.click('[data-filter-toggle="type"]')
+    pg.check('#ft-chalet')
+    pg.go_back()
+    check(pg.is_checked('#ft-chalet') and urlparse(pg.url).query == 'type=chalet'
+          and pg.get_attribute('.lang-list a >> nth=3', 'href') == '/de/stay/?type=chalet',
+          f'Back to the entry before the skip link: the address and the language menu keep the choice ({pg.url})')
+    pg.reload()
+    check(pg.is_checked('#ft-chalet'), 'and a reload then keeps it')
+
+    # guests: the field shows the number the filter uses; typing and the stepper write the address a moment later
+    pg.goto(BASE + '/stay/')
+    pg.click('[data-filter-toggle="guests"]')
+    pg.fill('#f-guests', '150')
+    pg.keyboard.press('Tab')
+    until(pg, '() => location.search === "?guests=99"')
+    check(pg.input_value('#f-guests') == '99', f'150 guests: the field shows 99, the most there is ({pg.input_value("#f-guests")})')
+    pg.fill('#f-guests', '0')
+    pg.keyboard.press('Tab')
+    until(pg, '() => location.search === ""')
+    check(pg.input_value('#f-guests') == '' and pg.inner_text('[data-filter-toggle="guests"] [data-filter-value]') == 'Any number',
+          '0 guests: the field is empty again, as the filter is')
+    box_ = pg.locator('#filter-guests .stepper').bounding_box()
+    done = pg.locator('#filter-guests [data-filter-done]').bounding_box()
+    check(done['y'] >= box_['y'] + box_['height'], '"Done" sits under the stepper, as in the other panels')
+
+    # the button "Show N stays" never narrows, so the panels under the bar stay where they are
+    pg.goto(BASE + '/stay/')
+    width0 = pg.locator('.filter-bar [data-filter-show]').bounding_box()['width']
+    pg.click('[data-filter-toggle="with"]')
+    left0 = pg.locator('#filter-with').bounding_box()['x']
+    pg.check('#fw-ski-in')
+    check(pg.locator('.filter-bar [data-filter-show]').bounding_box()['width'] >= width0 and pg.locator('#filter-with').bounding_box()['x'] == left0,
+          'ticking a must-have: "Show 8 stays" keeps the button\'s width and the panel does not move')
+
+    # the credit line keeps every licence on one line
+    licences = pg.eval_on_selector_all('#filter-place [data-credits] a.nowrap', 'els => els.map(e => e.textContent)')
+    check('CC BY-SA 4.0' in licences and len(licences) == pg.inner_text('#filter-place [data-credits]').count(' · '),
+          f'the credit line keeps each licence on one line ({len(licences)})')
+
+    # laptop screens: a panel that opens below the fold comes into view, with its "Done"
+    for w, h in ((1366, 768), (1280, 720)):
+        lc = browser.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce')
+        lp = lc.new_page()
+        lp.goto(BASE + '/stay/')
+        for key in ('place', 'with'):
+            lp.evaluate('window.scrollTo(0, 0)')
+            lp.click(f'[data-filter-toggle="{key}"]')
+            lp.wait_for_timeout(100)
+            done = lp.locator(f'#filter-{key} [data-filter-done]').bounding_box()
+            top = lp.locator(f'[data-filter-toggle="{key}"]').bounding_box()['y']
+            header = lp.evaluate('document.querySelector(".site-header").getBoundingClientRect().bottom')
+            check(done['y'] + done['height'] <= h and top >= header,
+                  f'{w}x{h}: {key} opens in view, "Done" on the screen and its button under the header ({round(done["y"] + done["height"])} <= {h})')
+            lp.keyboard.press('Escape')
+        lc.close()
+
+    # Spanish and Portuguese: the longest labels fit their boxes
+    for lang, words in (('es', 'Acceso directo a las pistas'), ('pt', 'Acesso direto às pistas')):
+        sc = browser.new_context(viewport={'width': 1024, 'height': 900})
+        sp = sc.new_page()
+        sp.goto(f'{BASE}/{lang}/stay/?with=ski-in,pool')
+        fit = sp.evaluate('''() => { const t = document.querySelector('[data-filter-toggle="with"]'), m = t.querySelector('.filter-value-more');
+            return !!m && m.getBoundingClientRect().right <= t.getBoundingClientRect().right && m.textContent === '+1'; }''')
+        check(fit and sp.inner_text('[data-filter-toggle="with"] .filter-value-name') == words,
+              f'{lang} at 1024 px: a long must-have is cut short, its "+1" stays in view')
+        sp.click('[data-filter-toggle="guests"]')
+        room = sp.evaluate('''() => { const i = document.querySelector('#f-guests'), s = document.createElement('span'), c = getComputedStyle(i);
+            s.textContent = i.placeholder; s.style.font = c.font; s.style.position = 'absolute'; document.body.appendChild(s);
+            const need = s.getBoundingClientRect().width; s.remove();
+            return [need, i.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)]; }''')
+        check(room[0] <= room[1], f'{lang}: the guests field shows its whole placeholder ({round(room[0])} <= {round(room[1])} px)')
+        sc.close()
+
+    # below 64rem: a "Filters" button opens the same panels in a sheet; photos in two rows that slide
+    for width in (390, 320):
+        phone = browser.new_context(viewport={'width': width, 'height': 800}, is_mobile=True, has_touch=True, device_scale_factor=2)
+        pp = phone.new_page()
+        pp.goto(BASE + '/stay/')
+        check(pp.is_visible('[data-filter-open]') and not pp.is_visible('[data-filter-bar]'), f'{width} px: the "Filters" button instead of the bar')
+        pp.click('[data-filter-open]')
+        check(pp.evaluate('document.querySelector("[data-filter-sheet]").open') and all(pp.is_visible(f'#filter-{k}') for k in ('place', 'type', 'guests', 'with')),
+              f'{width} px: the sheet opens with every panel')
+        rows = pp.eval_on_selector_all('#filter-place .place-pick', 'els => new Set(els.map(e => Math.round(e.getBoundingClientRect().top))).size')
+        slides = pp.evaluate('(() => { const g = document.querySelector("#filter-place .place-picks"); return g.scrollWidth > g.clientWidth; })()')
+        check(rows == 2 and slides, f'{width} px: the destinations in two rows that slide ({rows} rows)')
+        check(pp.evaluate('document.documentElement.scrollWidth') <= width and pp.evaluate(
+            '(() => { const b = document.querySelector("[data-filter-sheet-body]"); return b.scrollWidth <= b.clientWidth; })()'),
+            f'{width} px: nothing wider than the screen, the sheet open')
+        pp.check('#fp-courchevel')
+        foot = pp.locator('.filter-sheet-foot [data-filter-show]')
+        check(foot.is_visible() and foot.inner_text() == 'Show 9 stays' and pp.is_visible('.filter-sheet-foot [data-filter-clear]'),
+              f'{width} px: "Clear all" and "Show 9 stays" at the foot ({foot.inner_text()})')
+        foot.click()
+        check(not pp.evaluate('document.querySelector("[data-filter-sheet]").open') and pp.inner_text('[data-filter-n]') == '1'
+              and visible_cards(pp) == 9, f'{width} px: "Show 9 stays" closes the sheet; the button counts one choice')
+        pp.click('[data-filter-open]')
+        pp.keyboard.press('Escape')
+        check(not pp.evaluate('document.querySelector("[data-filter-sheet]").open') and pp.is_hidden('#filter-place'), f'{width} px: Escape closes the sheet')
+        phone.close()
+
+    # a tablet or a phone held sideways: all ten fit, so the two rows read row by row, the featured first
+    tab = browser.new_context(viewport={'width': 800, 'height': 900})
+    tp = tab.new_page()
+    tp.goto(BASE + '/stay/')
+    tp.click('[data-filter-open]')
+    rows = tp.evaluate('''() => { const r = {}; document.querySelectorAll('#filter-place .place-pick').forEach(e => {
+        const y = Math.round(e.getBoundingClientRect().top); (r[y] = r[y] || []).push(e.querySelector('input').value); });
+        return Object.keys(r).sort((a, b) => a - b).map(k => r[k]); }''')
+    check(rows == [WHERE[:5], WHERE[5:]], f'800 px: the sheet shows the ten in two rows, row by row ({rows})')
+    # widening the window with the sheet open: the sheet closes and the focus goes to the bar, not to the hidden button
+    tp.focus('#fp-laax')
+    tp.set_viewport_size({'width': 1280, 'height': 900})
+    until(tp, '() => !document.querySelector("[data-filter-sheet]").open')
+    check(tp.evaluate('document.activeElement.dataset.filterToggle') == 'place', 'widening with the sheet open: the focus goes to Where in the bar')
+    tab.close()
 
     # ---- the head of the page (the same three lines as the stays on the home page) and three labels on every card
     pg.goto(BASE + '/stay/')
@@ -187,13 +395,16 @@ with sync_playwright() as pw:
     pg.focus('#chalet-141 .gallery-track')
     ring = pg.evaluate('getComputedStyle(document.querySelector("#chalet-141")).outlineStyle')
     check(ring == 'solid', f"focus on the photos of a house rings the card ({ring})")
-    # forced colours: the pressed type stands out
+    # forced colours (high contrast): a chosen type and a chosen destination keep a stronger border
     fc = browser.new_context(viewport={'width': 1280, 'height': 900}, forced_colors='active')
     pf = fc.new_page()
-    pf.goto(BASE + '/stay/?type=chalet')
-    on = pf.evaluate('getComputedStyle(document.querySelector("[data-filter-type=chalet]")).backgroundColor')
-    off = pf.evaluate('getComputedStyle(document.querySelector("[data-filter-type=hotel]")).backgroundColor')
-    check(on != off, f'in forced colours the pressed type differs ({on} vs {off})')
+    pf.goto(BASE + '/stay/?type=chalet&place=lech')
+    pf.click('[data-filter-toggle="type"]')
+    edges = pf.evaluate('["#ft-chalet", "#ft-hotel"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
+    check(edges[0] == '2px' and edges[1] != '2px', f'forced colours: the chosen type stands out ({edges})')
+    pf.click('[data-filter-toggle="place"]')
+    edges = pf.evaluate('["#fp-lech", "#fp-laax"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
+    check(edges[0] == '2px' and edges[1] != '2px', f'forced colours: the chosen destination stands out ({edges})')
     fc.close()
     check(not errors, f'no script errors ({errors[:2]})')
 
@@ -204,10 +415,11 @@ with sync_playwright() as pw:
     check(not p2.is_visible('[data-stay-filters]'), 'without the script the filters stay hidden')
     check(p2.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => e.offsetParent !== null).length') == total,
           'without the script every stay shows')
+    check(not p2.is_visible('[data-show-more]') and not p2.is_visible('[data-stay-result]'), 'without the script: no "Show more stays", no count line')
     nojs.close()
 
     # ---- widths
-    pages = ['/', '/stay/', '/stay/chalets-megeve/', '/stay/pepper-collection/', '/stay/rote-wand/', '/stay/aurelio-lech/',
+    pages = ['/', '/stay/', '/stay/?place=lech,megeve&type=chalet&guests=10&with=ski-in', '/stay/chalets-megeve/', '/stay/pepper-collection/', '/stay/rote-wand/', '/stay/aurelio-lech/',
              '/enquire/', '/es/enquire/', '/pt/', '/destinations/lech/', '/es/destinations/lech/']
     for w in (320, 360, 390, 768, 1024, 1280, 1440):
         c = browser.new_context(viewport={'width': w, 'height': 900})

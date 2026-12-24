@@ -616,6 +616,10 @@ with sync_playwright() as pw:
     check(checked_stays(pg) == sorted([HOTEL['slug'], WHOLE['slug']]) and not pg.is_checked(f'#d-{third["place"]}')
           and all(pg.is_checked(f'#d-{d}') for d in sent['destinations']),
           f'the form shows what was sent: the stay kept meanwhile and its destination are unticked ({checked_stays(pg)})')
+    trip = pg.evaluate('() => ["where", "stay"].map(k => document.querySelector("[data-trip-" + k + "]").textContent)')
+    sent_places = {pg.text_content(f'label[for="d-{d}"]').strip() for d in sent['destinations']}
+    sent_stays = {pg.text_content(f'label[for="s-{s}"]').strip() for s in (HOTEL['slug'], WHOLE['slug'])}
+    check(set(trip[0].split(', ')) == sent_places and set(trip[1].split('; ')) == sent_stays, f'"Your trip so far" shows what was sent too ({trip})')
     check(pg.get_attribute('[data-list-link]', 'href') == '/enquire/', 'the header link now opens a new enquiry')
     other.goto(BASE + f'/stay/{fourth["slug"]}/')
     other.locator(f'.page-head {keep(fourth["slug"])}').click()
