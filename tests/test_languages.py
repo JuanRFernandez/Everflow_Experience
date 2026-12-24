@@ -155,8 +155,11 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/de' + control)
     steps = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.map(e => e.textContent.trim())')
     check(steps == ['Wohin?', 'Welche Art von Unterkunft?', 'Unterkünfte', 'Was möchten Sie unternehmen?', 'Wann und wer', 'Ihre Angaben'], f'the six questions in German ({steps})')
-    check(pg.text_content('#g-destination .choice-group > legend').strip() == 'Weitere Reiseziele' and pg.text_content('.enquire-direct h2').strip() == 'Oder schreiben Sie uns direkt.',
-          '"Weitere Reiseziele" and "Oder schreiben Sie uns direkt."')
+    where = pg.eval_on_selector_all('#g-destination .step-hint, #g-destination .country-name, #g-destination .country-held, label[for="d-austria"], label[for="d-switzerland"]',
+                                    'els => els.map(e => e.textContent.trim())')
+    check(where == ['Erst das Land, dann die Orte, die Ihnen gefallen.', 'Österreich', '1 ausgewählt', 'Egal wo in Österreich', 'Frankreich', '1 ausgewählt', 'Schweiz', '5 Orte',
+                    'Egal wo in der Schweiz', 'Deutschland', '3 Orte', 'Italien', '1 Ort', 'Argentinien', '1 Ort'], f'the country first, in German ({where})')
+    check(pg.text_content('.enquire-direct h2').strip() == 'Oder schreiben Sie uns direkt.', '"Oder schreiben Sie uns direkt."')
     card = pg.eval_on_selector_all('[data-trip] dt, [data-trip] dd', 'els => els.map(e => e.textContent)')
     check(pg.inner_text('#trip-title') == 'Ihre Reise bisher' and card == ['Reiseziel', 'Lech am Arlberg, Megève', 'Unterkunft', 'Chalet', 'Aktivitäten', 'Ski- und Snowboardunterricht, Kulinarik und Wein',
                                                                            'Wann', 'Flexible Reisedaten', 'Gäste', '6 Erwachsene, 4 Kinder'], f'the German card repeats the control ({card})')

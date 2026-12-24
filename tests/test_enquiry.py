@@ -1,8 +1,8 @@
-"""Browser checks for the enquiry form: the choices (destinations, types with "on request", stays and their houses,
-activities), dates, group and reply channel; the link in (several values per key, the contact after #) and out (the
-address keeps the trip); every enquiry link of the site; the checks; the message in EN, ES, PT and DE; time zones; no
-script; forced colours; the look (six numbered questions, the places in photos, the trip so far beside the questions or,
-on a phone, before the send buttons). Also the stay labels, Atenas Building, Interalpen 5,400 m², the FAQ, the hero note,
+"""Browser checks for the enquiry form: the choices (the country first, then its places, or anywhere in it; types with
+"on request", stays and their houses, activities), dates, group and reply channel; the link in (several values per key,
+the contact after #) and out (the address keeps the trip); every enquiry link of the site; the checks; the message in EN,
+ES, PT and DE; time zones; no script; forced colours; the look (six numbered questions, a button per country with its
+flag, a photo per place, the trip so far beside the questions or, on a phone, before the send buttons). Also the stay labels, Atenas Building, Interalpen 5,400 m², the FAQ, the hero note,
 experiences without a status, the SVG wordmark, members without a photo and the guests' words.
 python -X utf8 test_enquiry.py <repo root>"""
 import datetime
@@ -28,6 +28,14 @@ PARTNERS = build.PARTNERS
 HOUSES = [r['name'] for p in PARTNERS for r in p.get('residences', [])]
 LECH = sorted(p['slug'] for p in PARTNERS if p['place'] == 'lech')
 SEEFELD = sorted(p['slug'] for p in PARTNERS if p['place'] == 'seefeld')
+COUNTRY = {p['slug']: p['country'] for p in build.PLACES}
+IN = {c['slug']: [p['slug'] for p in build.places_in(c['slug'])] for c in build.COUNTRIES}  # the places of each country
+
+
+def stays_in(country):
+    return sorted(p['slug'] for p in PARTNERS if COUNTRY[p['place']] == country)
+
+
 MEGEVE_HOUSES = len(build.PARTNER['chalets-megeve']['residences'])
 YEAR = datetime.date.today().year + 1  # a winter ahead, inside the three years the form allows
 SUBMIT = '#enquiry button[type=submit]'
@@ -92,6 +100,15 @@ build.PAGES['testimonials'] = []
 build.validate()
 data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', build.home(), re.S).group(1))
 check(data.get('founder', {}).get('name') == 'Juan Rodrigo Fernandez' and data.get('knowsLanguage') == ['en', 'es', 'pt', 'de'], 'JSON-LD names the founder and the four languages')
+for holder, key, says in ((build.PLACE['zermatt'], 'image', 'place zermatt: it needs its photo'), (build.COUNTRIES[0], 'anywhere', 'country austria: it needs its "anywhere"'),
+                          (build.FLAGS, 'italy', 'country italy: add its flag')):
+    saved = holder.pop(key)
+    try:
+        build.validate()
+        check(False, f'validate accepts a place or a country without what the form shows ({says})')
+    except build.BuildError as err:
+        check(says in str(err), f'validate names what the form would lack: {says}')
+    holder[key] = saved
 for broken, what, says in ((lambda: build.PARTNER['chalets-megeve']['residences'][0].update(name='Chalet 141, Megève'), 'a comma', 'no comma'),
                            (lambda: build.PARTNER['chalets-courchevel']['residences'][0].update(name='Chalet 141'), 'the name of a house in another collection',
                             'another collection has a house of the same name'),
@@ -130,6 +147,25 @@ def ticked(pg, name):
 
 def shown(pg, name):  # the choices a visitor can see
     return pg.eval_on_selector_all(f'#enquiry input[name="{name}"]', 'els => els.filter(e => e.offsetParent !== null).map(e => e.value)')
+
+
+def tab(country):  # the button of a country
+    return f'[aria-controls="d-country-{country}"]'
+
+
+def open_country(pg, country):  # its places show, unless they do already
+    if pg.is_hidden(f'#d-country-{country}'):
+        pg.click(tab(country))
+
+
+def tick(pg, *places):  # each place among the photos of its country
+    for place in places:
+        open_country(pg, COUNTRY[place])
+        pg.check(f'#d-{place}')
+
+
+def held(pg, country):  # what the button of a country says it holds, or has chosen
+    return pg.inner_text(tab(country) + ' .country-held')
 
 
 def status(pg):
@@ -178,7 +214,8 @@ with sync_playwright() as pw:
 
     # 1. fresh: every choice is a named checkbox with its slug, the stays wait
     pg.goto(BASE + '/enquire/')
-    check(sorted(values(pg, 'destination')) == sorted(p['slug'] for p in build.PLACES), f'fresh: a choice for every destination ({len(build.PLACES)}), valued by slug')
+    check(sorted(values(pg, 'destination')) == sorted([*COUNTRY, *IN]), f'fresh: a choice for every destination ({len(COUNTRY)}) and for every country ({len(IN)}), valued by slug')
+    check(shown(pg, 'destination') == [] and pg.locator('#g-destination [data-country-tab]:visible').count() == len(IN), 'fresh: a button for every country; no country is open, so no place shows yet')
     check(values(pg, 'type') == ['hotel', 'chalet', 'apartment'], 'fresh: the three types')
     check(sorted(values(pg, 'stay')) == sorted(p['slug'] for p in PARTNERS), f'fresh: a choice for every stay ({len(PARTNERS)})')
     check(sorted(values(pg, 'interest')) == sorted(x['slug'] for x in build.EXPERIENCES), f'fresh: a choice for every activity ({len(build.EXPERIENCES)})')
@@ -199,30 +236,89 @@ with sync_playwright() as pw:
     check(not any(x.count('Engelberg') > 1 or x.count('Seefeld') > 1 or x.count('München') > 1 or x.count('Megève') > 1 for x in labels), 'no label repeats its place')
 
     # 2. destinations -> stays
-    pg.check('#d-lech')
+    tick(pg, 'lech')
     check(sorted(shown(pg, 'stay')) == LECH, f'Lech: its {len(LECH)} stays ({shown(pg, "stay")})')
     check(status(pg) == f'{len(LECH)} stays fit your choices.', f'the status line counts them ({status(pg)})')
     check(not pg.is_visible('[data-show-all]') and not pg.is_visible('[data-stay-hint]'), 'the hint and the button go')
     check(pg.eval_on_selector_all('[data-stay-list] [data-country]', 'els => els.filter(e => !e.hidden).length') == 1, 'only the country with stays keeps its group')
-    pg.check('#d-seefeld')
+    tick(pg, 'seefeld')
     check(sorted(shown(pg, 'stay')) == sorted(LECH + SEEFELD), 'Lech and Seefeld: the stays of both')
     pg.uncheck('#d-lech')
     check(sorted(shown(pg, 'stay')) == SEEFELD, 'Lech let go: Seefeld\'s stays only')
     pg.uncheck('#d-seefeld')
-    check(shown(pg, 'stay') == [] and pg.is_visible('[data-show-all]') and status(pg) == '', 'nothing chosen: the list closes again')
-    pg.check('#d-laax')
+    check(sorted(shown(pg, 'stay')) == stays_in('austria') and status(pg) == f'{len(stays_in("austria"))} stays fit your choices.',
+          f'no place chosen, Austria still open: the stays of the whole country ({status(pg)})')
+    pg.click(tab('austria'))
+    check(shown(pg, 'stay') == [] and pg.is_visible('[data-show-all]') and status(pg) == '', 'Austria closed: nothing chosen, the list closes again')
+    tick(pg, 'laax')
     check(shown(pg, 'stay') == ['rocksresort-laax'] and status(pg) == '1 stay fits your choices.', f'Laax: one stay ({status(pg)})')
+
+    # 2b. the country first: one touch on it is a choice already; its places, or places of several countries, narrow it
+    def where(p=pg):
+        return p.text_content('[data-trip-where]')
+
+    pg.goto(BASE + '/enquire/')
+    pg.click(tab('france'))
+    check(where() == 'France' and query(pg) == {'destination': ['france']} and shown(pg, 'destination') == IN['france'] + ['france']
+          and pg.get_attribute(tab('france'), 'aria-expanded') == 'true' and ticked(pg, 'destination') == [],
+          f'France opened: its places show, and as long as none is chosen France counts as a whole ({where()}, {pg.url})')
+    check('Destination: France' in whatsapp_text(pg).split('\n'), 'the message says so')
+    pg.click(tab('switzerland'))
+    check(where() == 'Switzerland' and shown(pg, 'destination') == IN['switzerland'] + ['switzerland'] and pg.get_attribute(tab('france'), 'aria-expanded') == 'false',
+          f'Switzerland opened: France closes, and only the open country counts ({where()})')
+    pg.check('#d-zermatt')
+    check(where() == 'Zermatt' and held(pg, 'switzerland') == '1 chosen' and held(pg, 'france') == '2 places', f'Zermatt chosen: the place instead of the country; its button counts it ({where()})')
+    pg.click(tab('italy'))
+    check(where() == 'Zermatt' and query(pg) == {'destination': ['zermatt']} and held(pg, 'switzerland') == '1 chosen', 'a look at Italy adds nothing to a choice already made')
+    pg.check('#d-italy')
+    check(where() == 'Zermatt, Italy' and query(pg) == {'destination': ['zermatt,italy']}, f'"Anywhere in Italy" does ({where()})')
+    pg.check('#d-cortina')
+    check(where() == "Zermatt, Cortina d'Ampezzo" and not pg.is_checked('#d-italy') and held(pg, 'italy') == '1 chosen', f'a place of Italy takes the place of the whole country ({where()})')
+    pg.check('#d-italy')
+    check(where() == 'Zermatt, Italy' and not pg.is_checked('#d-cortina') and held(pg, 'italy') == '1 chosen', f'and the other way round ({where()})')
+    pg.click(tab('italy'))
+    check(where() == 'Zermatt, Italy' and shown(pg, 'destination') == [], 'the country closed: what was chosen in it stays')
+    pg.reload()
+    check(where() == 'Zermatt, Italy' and shown(pg, 'destination') == IN['switzerland'] + ['switzerland'] and held(pg, 'italy') == '1 chosen',
+          f'a reload keeps both, the first of them in view ({where()})')
+    pg.uncheck('#d-zermatt')
+    tick(pg, 'cortina')
+    pg.uncheck('#d-cortina')
+    pg.click(tab('italy'))
+    check(where() == 'Not chosen yet' and query(pg) == {} and held(pg, 'italy') == '1 place', f'everything let go, the country closed: nothing chosen ({where()}, {pg.url})')
+    pg.click(tab('germany'))
+    pg.check('#f-advise')
+    check(where() == 'Germany, Not sure yet: advise me' and query(pg) == {'destination': ['germany'], 'advise': ['1']}, f'"advise me" goes with a country, too ({where()})')
+    kinds = {k for p in PARTNERS if COUNTRY[p['place']] == 'germany' for k in build.place_types(p['place'])}
+    marked = {k for k in ('hotel', 'chalet', 'apartment') if pg.is_visible(f'label[for="t-{k}"] .on-request')}
+    check(marked == {'hotel', 'chalet', 'apartment'} - kinds and marked and not pg.is_visible('#type-offer'), f'the types that Germany lacks are "on request" ({sorted(marked)}); the lines on what there is are for single places')
+    pg.click('#s-kempinski-berchtesgaden')
+    check(where() == 'Germany, Not sure yet: advise me' and ticked(pg, 'stay') == ['kempinski-berchtesgaden'], 'a stay of the open country leaves the country as it is')
+    pg.goto(BASE + '/enquire/?destination=italy')
+    note = "Italy: we'll propose stays that fit."
+    check(pg.is_checked('#d-italy') and shown(pg, 'destination') == ['cortina', 'italy'] and pg.inner_text('[data-stay-note]').strip() == note,
+          f'a link with a country: it is open, "Anywhere in Italy" chosen; no stay of ours there, and the note says so ({pg.inner_text("[data-stay-note]")})')
+    pg.goto(BASE + '/enquire/?destination=austria,lech,megeve')
+    check(where() == 'Lech am Arlberg, Austria, Megève' and shown(pg, 'destination') == IN['austria'] + ['austria'], f'a link with a country, a place of it and one of another: all three stay as they came ({where()})')
+    for start, key, end in (('austria', 'ArrowRight', 'france'), ('france', 'ArrowLeft', 'austria'), ('austria', 'ArrowLeft', 'argentina'), ('argentina', 'ArrowRight', 'austria')):
+        pg.focus(tab(start))
+        pg.keyboard.press(key)
+        on = pg.evaluate('document.activeElement.getAttribute("aria-controls")')
+        check(on == f'd-country-{end}', f'{key} on {start} goes to {end}, past the photos of the open country ({on})')
+    left = pg.evaluate('''() => ["altKey", "metaKey", "none"].map(k => document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", {key: "ArrowLeft", [k]: true, bubbles: true, cancelable: true})))''')
+    check(left == [True, True, False], f'with Alt or Cmd the arrow is the browser\'s own Back ({left})')
 
     # 3. destinations without a listed stay
     pg.goto(BASE + '/enquire/')
-    pg.check('#d-zermatt')
+    tick(pg, 'zermatt')
     note = "Zermatt: we'll propose stays that fit."
     check(pg.inner_text('[data-stay-note]').strip() == note and status(pg) == note and shown(pg, 'stay') == [], 'Zermatt: the note, no stays')
     check(pg.locator('#enquiry .on-request:visible').count() == 0 and not pg.is_visible('#type-offer'), 'Zermatt: every type open, nothing "on request"')
-    pg.check('#d-gstaad')
+    tick(pg, 'gstaad')
     bare = [pg.inner_text(f'label[for="d-{s}"]').strip() for s in ticked(pg, 'destination')]
     check(pg.inner_text('[data-stay-note]').strip() == f"{bare[0]} and {bare[1]}: we'll propose stays that fit.", f'two of them: one note naming both ({bare})')
-    pg.check('#d-lech')
+    tick(pg, 'lech')
     check(sorted(shown(pg, 'stay')) == LECH and 'Zermatt' in pg.inner_text('[data-stay-note]') and status(pg) == f'{len(LECH)} stays fit your choices.',
           'with Lech: its stays, and the note stays')
 
@@ -275,21 +371,24 @@ with sync_playwright() as pw:
     pg.check('#t-apartment')
     check('rote-wand' not in shown(pg, 'stay'), 'the next change of type lets it go')
     pg.goto(BASE + '/enquire/')
-    pg.check('#d-laax')
+    tick(pg, 'laax')
     pg.check('#s-rocksresort-laax')
     pg.uncheck('#d-laax')
+    pg.click(tab('switzerland'))
     pg.focus('#s-rocksresort-laax')
     pg.keyboard.press('Space')
     check(ticked(pg, 'stay') == [] and focus(pg) == 's-rocksresort-laax' and 'rocksresort-laax' in shown(pg, 'stay'),
           f'the last stay unticked from the keyboard: the list stays, and the focus with it ({focus(pg)})')
     pg.goto(BASE + '/enquire/')
-    chip = pg.locator('#d-laax >> xpath=..')
-    h = chip.bounding_box()['height']
-    states = []
-    for x, y in ((3, 3), (3, h - 3), (30, 3), (30, h - 3)):  # the corners and the edges around the box
-        chip.click(position={'x': x, 'y': y})
-        states.append(pg.is_checked('#d-laax'))
-    check(states == [True, False, True, False], f'every point inside a chip ticks it ({states})')
+    pg.click(tab('switzerland'))
+    for box, what in (('#d-laax', 'a photo'), ('#d-switzerland', 'a chip')):
+        chip = pg.locator(f'{box} >> xpath=..')
+        h = chip.bounding_box()['height']
+        states = []
+        for x, y in ((3, 3), (3, h - 3), (30, 3), (30, h - 3)):  # the corners and the edges around the box
+            chip.click(position={'x': x, 'y': y})
+            states.append(pg.is_checked(box))
+        check(states == [True, False, True, False], f'every point inside {what} ticks it ({states})')
     pg.goto(BASE + '/enquire/?house=Skyfall')
     check(ticked(pg, 'stay') == ['pepper-collection'] and ticked(pg, 'house') == ['Skyfall'] and 'Skyfall' in shown(pg, 'house'),
           'a house in the link brings its collection, with the houses open')
@@ -341,6 +440,7 @@ with sync_playwright() as pw:
 
     # 8. the link out: the address keeps the trip, never the contact or free text; the language menu follows
     pg.goto(BASE + '/enquire/')
+    pg.click(tab('austria'))
     for box in ('#d-lech', '#t-hotel', '#s-rote-wand', '#i-ski-coaching', '#f-flexible', '#f-advise', '#r-whatsapp'):
         pg.check(box)
     pg.fill('#f-from', f'{YEAR}-02-06')
@@ -478,7 +578,7 @@ with sync_playwright() as pw:
         check(pg.is_visible('label[for="t-hotel"] .on-request') and on_request in pg.inner_text('label[for="t-hotel"]'), f'/{lang}/: Hotel "{on_request}"')
         check(laax in offers(pg) and pg.inner_text('[data-stay-note]').strip() == nothing_here, f'/{lang}/: the offer line and the note ({offers(pg)})')
         pg.goto(f'{BASE}/{lang}/enquire/')
-        pg.check('#d-laax')
+        tick(pg, 'laax')
         check(status(pg) == one_fits, f'/{lang}/: the status line ({status(pg)})')
         pg.click(SUBMIT)
         check(status(pg) == fix and focus(pg) == 'f-name', f'/{lang}/: the checks ({status(pg)})')
@@ -486,12 +586,16 @@ with sync_playwright() as pw:
             check(not NOT_SAID.search(pg.content().split('<main')[1]), f'/{lang}/enquire/: no reserva, pago or comisión in the markup')
     pg.goto(f'{BASE}/es/enquire/?destination=zermatt,innsbruck')
     check(pg.inner_text('[data-stay-note]').strip() == 'Innsbruck y Zermatt: te propondremos alojamientos adecuados.', f'the places in the order of the page ({pg.inner_text("[data-stay-note]")})')
-    # Innsbruck leads the places without a stay of ours (Austria comes first); moved after Zermatt, it shows the "e"
+    # Austria comes first, and Innsbruck with it; moved after Zermatt, it shows the "e", as Italy does after Zermatt
     pg.goto(f'{BASE}/es/enquire/')
     pg.evaluate("() => document.getElementById('d-zermatt').parentNode.after(document.getElementById('d-innsbruck').parentNode)")
+    pg.click(tab('switzerland'))
     pg.check('#d-zermatt')
     pg.check('#d-innsbruck')
     check(pg.inner_text('[data-stay-note]').strip() == 'Zermatt e Innsbruck: te propondremos alojamientos adecuados.', f'Spanish says "e" before the sound i ({pg.inner_text("[data-stay-note]")})')
+    pg.goto(f'{BASE}/es/enquire/?destination=zermatt,italy')
+    check(pg.inner_text('[data-stay-note]').strip() == 'Zermatt e Italia: te propondremos alojamientos adecuados.' and pg.text_content('[data-trip-where]') == 'Zermatt, Italia',
+          f'a whole country by its name in Spanish ({pg.inner_text("[data-stay-note]")})')
     pg.goto(f'{BASE}/es/enquire/?destination=innsbruck,cortina')
     check(pg.inner_text('[data-stay-note]').strip().startswith("Innsbruck y Cortina d'Ampezzo:"), f'and "y" elsewhere ({pg.inner_text("[data-stay-note]")})')
     check(not errors, f'no script errors ({errors[:2]})')
@@ -504,7 +608,9 @@ with sync_playwright() as pw:
     check(p2.is_visible('#f-ages') and not p2.is_visible('.house-toggle') and not p2.is_visible('[data-show-all]') and not p2.is_visible('#enquiry .actions'),
           'no script: the ages field shows; no toggles, no "Show all", no send buttons')
     check(p2.is_visible('noscript p') or 'needs JavaScript' in p2.inner_text('#enquiry'), 'no script: the note says how to write instead')
-    check(not p2.is_visible('[data-trip]') and p2.locator('#g-destination .place-pick').count() == 10, 'no script: no trip card (the script fills it); the ten photos stay')
+    check(not p2.is_visible('[data-trip]') and p2.locator('#g-destination .place-pick:visible').count() == len(COUNTRY) and not p2.is_visible('[data-country-tab]')
+          and p2.locator('#g-destination .country > legend:visible').count() == len(IN) and sorted(shown(p2, 'destination')) == sorted([*COUNTRY, *IN]),
+          f'no script: no trip card (the script fills it); every country shows its places under its name, all {len(COUNTRY)} with their photo, without the buttons')
     tracks = p2.evaluate('getComputedStyle(document.getElementById("enquiry")).gridTemplateColumns')
     check(len(tracks.split()) == 1, f'no script: the form takes the whole width, no empty column for the card ({tracks})')
     nojs.close()
@@ -512,9 +618,11 @@ with sync_playwright() as pw:
     # 13. forced colours: a chosen pick keeps a stronger border
     forced = browser.new_context(viewport={'width': 1280, 'height': 900}, forced_colors='active')
     pf = forced.new_page()
-    pf.goto(BASE + '/enquire/?destination=lech,zermatt')
-    widths = pf.evaluate('["#d-lech", "#d-courchevel", "#d-zermatt", "#d-gstaad"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
+    pf.goto(BASE + '/enquire/?destination=lech,italy')
+    widths = pf.evaluate('["#d-lech", "#d-courchevel", "#d-italy", "#d-austria"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
     check(widths[0] == '2px' and widths[1] != '2px' and widths[2] == '2px' and widths[3] != '2px', f'forced colours: a chosen photo and a chosen button stand out ({widths})')
+    widths = pf.evaluate('["austria", "italy"].map(s => getComputedStyle(document.querySelector(`[aria-controls="d-country-${s}"]`)).borderTopWidth)')
+    check(widths[0] == '2px' and widths[1] != '2px', f'forced colours: the open country stands out ({widths})')
     forced.close()
 
     # 14. Atenas Building, Interalpen, FAQ, hero note, experiences, logo (English)
@@ -575,7 +683,7 @@ with sync_playwright() as pw:
     check('house=Chalet%20141' in h and 'type=chalet' in h, f'the full-screen button opens the enquiry for the house ({h})')
     pg.keyboard.press('Escape')
 
-    # 17. the look: six numbered questions, the places in photos, the trip so far beside them (below them on a phone)
+    # 17. the look: six numbered questions, the countries and their places in photos, the trip so far beside them (below them on a phone)
     pg.goto(BASE + '/enquire/')
     titles = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.filter(e => e.offsetParent !== null).map(e => e.textContent.trim())')
     check(titles == ['Where to?', 'What kind of stay?', 'Where to stay', 'What would you like to do?', 'When and who', 'Your details'], f'six questions, in order ({titles})')
@@ -584,18 +692,23 @@ with sync_playwright() as pw:
     names = pg.eval_on_selector_all('#enquiry fieldset.choice[id]', 'els => els.map(e => e.id + ":" + e.querySelector("legend").textContent.trim())')
     check(names == ['g-destination:Destination', 'g-type:What kind of stay?', 'g-stay:Where to stay', 'g-interest:What would you like to do?', 'g-when:When',
                     'g-group:Who is travelling', 'g-details:Your details'], f'the names of the groups, which the checks report ({names})')
-    picks = pg.eval_on_selector_all('#g-destination .place-picks input', 'els => els.map(e => e.value)')
-    check(picks == build.where_places() and len(picks) == 10, f'the ten places with a stay of ours, in photos, in the order of "Where to stay" ({picks})')
+    groups = pg.evaluate('''() => [...document.querySelectorAll("#g-destination [data-country-tab]")].map(b => {
+        const box = document.getElementById(b.getAttribute("aria-controls")), all = q => [...box.querySelectorAll(q)];
+        return {name: b.querySelector(".country-name").textContent, held: b.querySelector(".country-held").textContent, flag: !!b.querySelector("svg.flag path"),
+                follows: b.nextElementSibling === box && box.hidden, legend: box.querySelector("legend").textContent, lead: box.querySelector("legend + p").textContent,
+                places: all(".place-pick input").map(i => i.value), photos: all(".place-pick img").length, credits: all(".credit-line").length,
+                whole: all(".picks input").map(i => i.value + ": " + i.dataset.places), says: all(".picks label").map(l => l.textContent)}; })''')
+    want = [{'name': c['name'], 'held': '1 place' if len(IN[c['slug']]) == 1 else f'{len(IN[c["slug"]])} places', 'flag': True, 'follows': True, 'legend': c['name'],
+             'lead': c['lead'], 'places': IN[c['slug']], 'photos': len(IN[c['slug']]), 'credits': 1, 'whole': [f'{c["slug"]}: {" ".join(IN[c["slug"]])}'],
+             'says': [f'Anywhere in {c["name"]}']} for c in build.COUNTRIES]
+    check(groups == want and sum(g['photos'] for g in groups) == len(build.PLACES), 'the country first: a button for each, with its flag and how many places it has; behind it its name and its line, '
+          f'a photo for every place, "Anywhere in …" and one credit line ({[(g["name"], g["held"], g["photos"]) for g in groups]})')
+    check(pg.text_content('#g-destination .step-hint') == 'First the country, then the places you like.' and pg.is_visible('#g-destination #f-advise')
+          and not pg.evaluate('!!document.querySelector("#f-advise").closest(".country")'), 'the hint above them, and "Not sure yet: advise me" below, whatever is open')
     loaded = pg.evaluate('''async () => { const imgs = [...document.querySelectorAll("#g-destination .place-pick img")];
         imgs.forEach(i => { i.loading = "eager"; }); await Promise.all(imgs.map(i => i.decode().catch(() => null)));
         return imgs.map(i => i.naturalWidth > 0 && i.alt === ""); }''')
-    check(len(loaded) == 10 and all(loaded), f'each photo loads, as decoration: the name is the label ({loaded})')
-    check(pg.locator('#g-destination .credit-line').count() == 1, 'one credit line under the photos')
-    more = pg.eval_on_selector_all('#g-destination input[name="destination"]', 'els => els.filter(e => !e.closest(".place-picks")).map(e => e.value)')
-    check(more == [p['slug'] for c in build.COUNTRIES for p in build.places_in(c['slug']) if p['slug'] not in picks] and len(more) == len(build.PLACES) - 10,
-          f'the other places under "More places", in the order of the countries ({more})')
-    check(pg.text_content('#g-destination .choice-group > legend').strip() == 'More places' and pg.evaluate('!!document.querySelector("#g-destination #f-advise")'),
-          '"More places", and "Not sure yet: advise me" with the places')
+    check(len(loaded) == len(build.PLACES) and all(loaded), f'every place has a photo that loads, as decoration: the name is the label ({loaded})')
     empty = pg.eval_on_selector_all('[data-trip] dd', 'els => els.map(e => e.textContent + (e.classList.contains("is-empty") ? "|empty" : ""))')
     check(pg.is_visible('[data-trip]') and pg.inner_text('#trip-title') == 'Your trip so far' and empty == ['Not chosen yet|empty'] * 5, f'the trip so far: five lines, nothing chosen yet ({empty})')
 
@@ -603,7 +716,8 @@ with sync_playwright() as pw:
         return p.eval_on_selector_all('[data-trip] dd', 'els => els.map(e => e.textContent)')
 
     control = ['Lech am Arlberg, Megève', 'Chalet', 'Ski and snowboard coaching, Culinary and wine', 'Flexible dates', '6 adults, 4 children']
-    for sel in ('#d-lech', '#d-megeve', '#t-chalet', '#i-ski-coaching', '#i-culinary-and-wine', '#f-flexible'):
+    tick(pg, 'lech', 'megeve')
+    for sel in ('#t-chalet', '#i-ski-coaching', '#i-culinary-and-wine', '#f-flexible'):
         pg.check(sel)
     pg.fill('#f-adults', '6')
     pg.fill('#f-children', '4')
@@ -633,12 +747,17 @@ with sync_playwright() as pw:
     before = pg.evaluate('scrollY')
     pg.mouse.wheel(0, 600)
     check(until(pg, lambda: pg.evaluate('scrollY') > before + 300), f'the wheel over the card scrolls the page ({before} -> {pg.evaluate("scrollY")})')
-    pg.focus('#d-las-lenas')
-    pg.keyboard.press('Tab')
-    check(focus(pg) == 'd-innsbruck', f'Tab from the last photo goes on to "More places", not through the credits ({focus(pg)})')
+    pg.focus(tab('austria'))
+    order = []
+    for _ in range(len(IN['austria']) + 1):
+        pg.keyboard.press('Tab')
+        order.append(focus(pg))
+    check(order == [f'd-{s}' for s in IN['austria']] + ['d-austria'], f'Tab goes from the button of a country into its photos, then to "Anywhere in Austria" ({order})')
     pg.uncheck('#d-lech')
+    open_country(pg, 'france')
     pg.uncheck('#d-megeve')
-    check(trip(pg)[0] == 'Not chosen yet' and pg.locator('[data-trip-where].is-empty').count() == 1, 'both places let go: "Not chosen yet" again')
+    pg.click(tab('france'))
+    check(trip(pg)[0] == 'Not chosen yet' and pg.locator('[data-trip-where].is-empty').count() == 1, 'both places let go, and the country closed: "Not chosen yet" again')
     pg.goto(f'{BASE}/enquire/?advise=1&destination=megeve&type=chalet&house=Chalet%20141&date_from={YEAR}-02-06&date_to={YEAR}-02-13&adults=1&children=1')
     pg.fill('#f-dates', 'Carnival week')
     want = ['Megève, Not sure yet: advise me', 'Chalet · Chalet 141', 'Not chosen yet', f'February 6, {YEAR} – February 13, {YEAR} · Carnival week', '1 adult, 1 child']
@@ -674,33 +793,52 @@ with sync_playwright() as pw:
     p.goto(BASE + heavy)
     check(p.evaluate('getComputedStyle(document.querySelector("[data-trip]")).position') == 'static', 'a window too low for the card: it stays at the top, beside the questions')
     c.close()
-    for w in (1024, 900):
+    # the countries and their photos at every width: rows that fit, names that fit, photos of one height side by side
+    ROWS = """els => { const r = {}; els.filter(e => e.offsetParent).forEach(e => { const y = Math.round(e.getBoundingClientRect().top); r[y] = (r[y] || 0) + 1; });
+        return Object.keys(r).sort((a, b) => a - b).map(k => r[k]); }"""
+    CUT = """() => [...document.querySelectorAll("#g-destination .country-name, #g-destination .country-held, #g-destination .place-pick-name")].filter(e => {
+        const text = document.createRange(); text.selectNodeContents(e);
+        return e.offsetParent && text.getBoundingClientRect().right > e.parentNode.getBoundingClientRect().right - 4; }).map(e => e.textContent)"""
+    # (900 px, a tablet: the card beside them leaves the questions little more than half the width)
+    for w, tabs, wide in ((1440, [6], True), (1280, [6], True), (1024, [3, 3], True), (900, [3, 3], False), (768, [6], True), (390, [3, 3], False), (360, [3, 3], False), (320, [2, 2, 2], False)):
         c = browser.new_context(viewport={'width': w, 'height': 900})
         p = c.new_page()
-        p.goto(BASE + '/enquire/?destination=courchevel,megeve')
-        bands = p.evaluate('''() => ["courchevel", "megeve"].map(s => { const l = document.getElementById("d-" + s).parentNode;
-            return Math.round(l.getBoundingClientRect().bottom - l.querySelector(".place-pick-name").getBoundingClientRect().bottom); })''')
-        rows = p.evaluate('''() => { const tops = [...document.querySelectorAll("#g-destination .place-pick")].map(l => Math.round(l.getBoundingClientRect().top));
-            return [...new Set(tops)].map(t => tops.filter(x => x === t).length); }''')
-        check(all(b <= 2 for b in bands), f'{w} px: a chosen photo\'s name band reaches its bottom edge ({bands})')
-        check(max(rows) <= 5 and rows[0] == max(rows), f'{w} px: at most five photos a row ({rows})')
+        for lang in ('', '/es', '/pt', '/de'):
+            p.goto(f'{BASE}{lang}/enquire/')
+            rows = p.eval_on_selector_all('#g-destination [data-country-tab]', ROWS)
+            check(rows == tabs, f'{w} px{lang}: the countries in even rows ({rows})')
+            for country, places in IN.items():
+                open_country(p, country)
+                n = len(places)
+                rows = p.eval_on_selector_all('#g-destination .place-pick', ROWS)
+                want = [n] if wide else [1] * (n % 2) + [2] * (n // 2)
+                heights = p.eval_on_selector_all('#g-destination .place-pick', 'els => [...new Set(els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height)))]')
+                cut = p.evaluate(CUT)
+                over = p.evaluate('document.documentElement.scrollWidth - innerWidth')
+                if rows != want or cut or over > 0 or (wide and len(heights) != 1):
+                    check(False, f'{w} px{lang}, {country}: its photos in rows of {want} ({rows}), every name whole ({cut}), of one height ({heights}), nothing wider than the screen ({over})')
         c.close()
-    phone = browser.new_context(viewport={'width': 320, 'height': 700}, device_scale_factor=2, is_mobile=True, has_touch=True)
-    pp = phone.new_page()
-    pp.goto(BASE + '/enquire/')
-    peek = pp.evaluate('''() => { const strip = document.querySelector("#g-destination .place-picks").getBoundingClientRect();
-        return Math.round(strip.right - document.getElementById("d-megeve").parentNode.getBoundingClientRect().left); }''')
-    check(peek >= 16, f'320 px: a slice of the third column shows, so the row reads as one that slides ({peek} px)')
-    phone.close()
+    print('the countries at every width checked')
+    # nothing of the photos is loaded until a country is opened, and then only its own
     phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pp = phone.new_page()
+    photos = []
+    pp.on('request', lambda r: photos.append(r.url.rsplit('/', 1)[1]) if '/img/destinations/' in r.url else None)
     pp.goto(BASE + '/enquire/')
-    pp.focus('#d-engelberg')
-    pp.keyboard.press('Tab')  # to Megève, the third column, half out of the row
-    pp.wait_for_timeout(400)
-    whole = pp.evaluate('''() => { const s = document.querySelector("#g-destination .place-picks").getBoundingClientRect(),
-        l = document.activeElement.parentNode.getBoundingClientRect(); return [document.activeElement.id, Math.round(l.left - s.left), Math.round(s.right - l.right)]; }''')
-    check(whole[0] == 'd-megeve' and min(whole[1:]) >= 0, f'phone: Tab brings the whole photo into the sliding row ({whole})')
+    pp.wait_for_load_state('networkidle')
+    early = list(photos)
+    pp.locator(tab('france')).tap()
+    until(pp, lambda: len(photos) >= 2)
+    pp.wait_for_load_state('networkidle')
+    check(early == [] and sorted(x.rsplit('-', 1)[0] for x in photos) == ['courchevel', 'megeve'], f'phone: no photo is loaded before a country is opened, then those of its places ({early}, {photos})')
+    SEEN = """c => { const r = e => e.getBoundingClientRect(); const box = document.getElementById("d-country-" + c);
+        return [r(document.querySelector("#g-destination [data-country-tab]")).top - r(document.querySelector(".site-header")).bottom, innerHeight - r(box.querySelector(".place-pick")).bottom].map(Math.round); }"""
+    for country in ('argentina', 'switzerland'):  # the last button of the second row, and the country with the most photos
+        pp.locator(tab(country)).tap()
+        until(pp, lambda c=country: min(pp.evaluate(SEEN, c)) >= 0)
+        pp.wait_for_timeout(300)
+        seen = pp.evaluate(SEEN, country)
+        check(min(seen) >= 0, f'phone: {country} opens with the countries still in view under the header, and its first photo whole ({seen})')
     phone.close()
     phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pp = phone.new_page()
@@ -716,7 +854,7 @@ with sync_playwright() as pw:
     for w in (320, 360, 390, 768, 1024, 1280, 1440):
         c = browser.new_context(viewport={'width': w, 'height': 900})
         p3 = c.new_page()
-        for path in ['/', '/es/', '/pt/', '/enquire/', '/es/enquire/', '/pt/enquire/', '/de/enquire/', '/enquire/?destination=megeve&stay=chalets-megeve&type=chalet',
+        for path in ['/', '/es/', '/pt/', '/enquire/', '/es/enquire/', '/pt/enquire/', '/de/enquire/?destination=germany', '/enquire/?destination=megeve&stay=chalets-megeve&type=chalet',
                      '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4',
                      '/de/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4',
                      '/enquire/?destination=zermatt,laax,megeve&type=hotel&house=Chalet%20141&children=2', '/about/', '/experiences/', '/stay/apartments-las-lenas/']:

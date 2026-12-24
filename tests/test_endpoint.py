@@ -306,6 +306,8 @@ plain_stay = next(s for s in cat['stays'] if not s.get('houses'))
 house = coll['houses'][0]['name']
 status, _, _ = call('POST', {**example, 'stays': [{'stay': coll['slug'], 'house': house}, {'stay': plain_stay['slug']}]})
 check(status == 200, 'a house with its stay, and a stay alone, are taken')
+status, _, _ = call('POST', {**example, 'destinations': ['austria', 'megeve']})
+check(status == 200, 'a country, for anywhere in it, is taken as a destination')
 
 # a stay published after the Worker read the catalog, even a copy read a second ago (Cloudflare's cache may hand it an
 # older one): a value the copy does not know has the catalog read again past both caches (?fresh=), at most once a
@@ -693,6 +695,15 @@ with sync_playwright() as pw:
           f'the event says which stays and destinations were sent ({pg.evaluate("window.sentDetail")})')
     check(not console and not errors, f'no script or policy error while sending ({(console + errors)[:2]})')
 
+    # a country opened, no place of it chosen: the country is sent as a whole
+    open_form('/enquire/')
+    pg.click('[aria-controls="d-country-switzerland"]')
+    before = len(posts())
+    pg.click(SUBMIT)
+    sent = taken(before)
+    check(sent.get('destinations') == ['switzerland'] and pg.evaluate('window.sentDetail') == {'stays': [], 'destinations': ['switzerland']},
+          f'a country opened, no place chosen: the country is sent ({sent.get("destinations")})')
+
     # Portuguese, WhatsApp, a collection's houses
     two = [h['name'] for h in coll['houses'][:2]]
     query = (f'destination=lech&type=chalet&stay={coll["slug"]}&' + '&'.join('house=' + quote(n) for n in two)
@@ -870,6 +881,7 @@ with sync_playwright() as pw:
     pg.fill('#f-message', 'Two weeks in March')
     check(grown == NOT_SENT + ' ' + LONG and status_line() == NOT_SENT,
           'after a failure, a note made too long for an e-mail app: the page says so, and no more once the note is short again')
+    pg.click('[aria-controls="d-country-switzerland"]')
     pg.check('#d-zermatt')
     copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
     check(all('Two weeks in March' in x and 'Zermatt' in x for x in (copy, mail, wa)),

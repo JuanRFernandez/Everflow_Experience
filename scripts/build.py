@@ -456,15 +456,15 @@ def max_guests(x):
 
 
 def where_places():
-    """The destinations of the filter Where: those with a stay, the featured first, then in the order of the file."""
+    """The destinations with a stay, the featured first, then in the order of the file: the turns of stay_order()."""
     here = {p['place'] for p in PARTNERS}
     first = [s for s in FEATURED if s in here]
     return first + [q['slug'] for c in COUNTRIES for q in places_in(c['slug']) if q['slug'] in here and q['slug'] not in first]
 
 
 def stay_order():
-    """Every stay of Where to stay, the destinations taking turns (in the order of the filter Where) and, within each,
-    its partners taking turns: the first twelve show the range rather than one collection's houses."""
+    """Every stay of Where to stay, the destinations taking turns (where_places()) and, within each, its partners
+    taking turns: the first twelve show the range rather than one collection's houses."""
     queues = []
     for s in where_places():
         own = [[(p, r) for r in (p.get('residences') or [None])] for p in PARTNERS if p['place'] == s]
@@ -1126,8 +1126,9 @@ ENQUIRY_EXAMPLE = '/enquire/?destination=zermatt,megeve&type=chalet&interest=ski
 ENQUIRY_ENCODING = ('Percent-encode every value, in the query and after #, as encodeURIComponent does: a raw + reads as a space '
                     'and a raw & or # ends the value (space %20, + %2B, & %26, # %23, @ %40), so email=maria%2Bski%40example.org.')
 ENQUIRY_QUERY = {
-    'destination': 'destinations[].slug; several comma-separated or repeated, like every key that takes slugs. A destination '
-                   'with no stay listed yet (an empty destinations[].stays) is fine: we propose stays that fit',
+    'destination': 'destinations[].slug, or countries[].slug for anywhere in that country; several comma-separated or repeated, '
+                   'like every key that takes slugs. A destination with no stay listed yet (an empty destinations[].stays) is '
+                   'fine: we propose stays that fit',
     'type': 'types[].slug; a type that destinations[].types lacks can still be asked for, on request',
     'stay': 'stays[].slug',
     'house': 'stays[].houses[].name, URL-encoded (Chalet%20141); the house brings its stay',
@@ -1162,7 +1163,7 @@ ENQUIRY_V2 = {
     'email': "the traveller's e-mail address; required unless agent.contact_email is given",
     'phone': 'with the country code, such as +49 …: digits, spaces and + ( ) . / - only, at most 40 characters',
     'reply_via': 'email (the default) or whatsapp; whatsapp needs the phone',
-    'destinations': 'a list of destinations[].slug, at most 6; none: not decided yet',
+    'destinations': 'a list of destinations[].slug, or countries[].slug for anywhere in that country, at most 6; none: not decided yet',
     'open_to_suggestions': 'true: not sure where yet, advise me',
     'stay_types': 'a list of types[].slug',
     'stays': 'a list of {"stay": stays[].slug}, or {"stay": stays[].slug, "house": stays[].houses[].name} for a house, at most 6',
@@ -1305,7 +1306,8 @@ def catalog():
             'required': ['name', 'email'], 'email': SITE['email'], 'whatsapp': SITE['whatsapp'][0]['label'],
         },
         'types': [{'slug': k, 'name': TYPE_NAME[k]} for k in STAY_TYPES],
-        'countries': [{'slug': c['slug'], 'name': c['name'], 'code': COUNTRY_CODE[c['slug']]} for c in COUNTRIES],
+        'countries': [{'slug': c['slug'], 'name': c['name'], 'code': COUNTRY_CODE[c['slug']], 'summary': plain(c['lead']),
+                       'url': f'{url}/destinations/#{c["slug"]}', 'enquire': link(enquire_url(c['slug']))} for c in COUNTRIES],
         'destinations': [{'slug': q['slug'], 'name': q['name'], 'country': q['country'], 'summary': plain(q['tagline']),
                           'types': place_types(q['slug']), 'stays': [p['slug'] for p in partners_in(q['slug'])],
                           'url': f'{url}/destinations/{q["slug"]}/', 'enquire': link(enquire_url(q['slug']))} for q in PLACES],
@@ -1620,20 +1622,16 @@ def house_block(p, r):
 </article>'''
 
 
-def place_pick(slug, cid=None, key='place', attrs=None, sizes='(min-width: 64rem) 8.25rem, 8.5rem'):
-    """A destination as a photo: its picture, its name and a checkbox of its own (the label holds all three). The
-    filter Where by default (fp-lech, place=lech, data-name); the enquiry gives its own id, name and data-*."""
+def place_pick(slug, cid, key, attrs, sizes):
+    """A destination as a photo: its picture, its name and a checkbox of its own (the label holds all three)."""
     q = PLACE[slug]
     name = tro(q['name'])
-    pic = img(q['image']['src'], '', sizes) if q.get('image') else ''
-    attrs = f' data-name="{a(name)}"' if attrs is None else attrs
-    cid = cid or f'fp-{slug}'
-    return (f'<label class="place-pick" for="{cid}"><input type="checkbox" id="{cid}" name="{key}" value="{slug}"{attrs}>'
-            f'{pic}<span class="place-pick-name">{e(name)}</span></label>')
+    return (f'<label class="place-pick" for="{cid}"><input type="checkbox" id="{cid}" name="{key}" value="{slug}" data-name="{a(name)}"{attrs}>'
+            f'{img(q["image"]["src"], "", sizes)}<span class="place-pick-name">{e(name)}</span></label>')
 
 
 def photo_credits(slugs):
-    """One line for photos shown without a caption each (the filter Where): "Photos: Lech am Arlberg © … · CC BY 2.5; …",
+    """One line for photos shown without a caption each (by_country): "Photos: Lech am Arlberg © … · CC BY 2.5; …",
     each credit as it would stand under the photo, linked to its source and licence. scripts/check.py holds it to that."""
     items = []
     for s in slugs:
@@ -1641,6 +1639,50 @@ def photo_credits(slugs):
         if im.get('credit'):
             items.append(f'{e(tro(PLACE[s]["name"]))} {caption(im["credit"], im, keep=True)}')
     return f'<p class="credit-line" data-credits>{e(ui("Photos:"))} {"; ".join(items)}</p>' if items else ''
+
+
+# A country's flag: three stripes, across or down, and what Switzerland and Argentina add. Drawn, as Windows shows the
+# flag emoji as two letters.
+FLAGS = {
+    'austria': ('across', '#c8102e', '#fff', '#c8102e'),
+    'france': ('down', '#002654', '#fff', '#ce1126'),
+    'switzerland': ('across', '#da291c', '#da291c', '#da291c', '<path fill="#fff" d="M10.5 3h3v10h-3zM7 6.5h10v3H7z"/>'),
+    'germany': ('across', '#000', '#d00', '#ffce00'),
+    'italy': ('down', '#008c45', '#f4f9ff', '#cd212a'),
+    'argentina': ('across', '#6cace4', '#fff', '#6cace4', '<circle cx="12" cy="8" r="1.8" fill="#ffb81c"/>'),
+}
+
+
+def flag(country_slug):
+    way, first, middle, last, *more = FLAGS[country_slug]
+    stripes = ('M0 0h24v5.33H0z', 'M0 10.67h24V16H0z') if way == 'across' else ('M0 0h8v16H0z', 'M16 0h8v16h-8z')
+    return (f'<svg class="flag" viewBox="0 0 24 16" aria-hidden="true" focusable="false"><path fill="{middle}" d="M0 0h24v16H0z"/>'
+            f'<path fill="{first}" d="{stripes[0]}"/><path fill="{last}" d="{stripes[1]}"/>{"".join(more)}</svg>')
+
+
+def by_country(key, prefix, groups, attrs=lambda slugs: '', lead=False):
+    """The places of a question (the enquiry's "Where to?", the filter Where), the country first: a button per country,
+    with its flag and what it holds ("4 places", "13 stays"), opens the photos of its places, one country at a time.
+    Under them, "Anywhere in Austria" takes the whole country: a checkbox of its own, with the country's slug as its value
+    and its places in data-places. `groups` holds (country, its places' slugs, what the button says); `attrs` gives the
+    data-* of a place or, for all its places together, of a country. A country's places follow its button in the page, so
+    the keyboard and a screen reader go from one into the other; the stylesheet sets the buttons side by side above them.
+    The script (byCountry in everflow.js) opens and closes; without it every country shows its places, without the buttons."""
+    out = []
+    for c, slugs, held in groups:
+        name, box = tr(c['name']), f'{prefix}-country-{c["slug"]}'
+        # on a phone two photos a row; of an odd number the first takes a row of its own
+        photos = ''.join(place_pick(s, f'{prefix}-{s}', key, attrs([s]),
+                                    f'(min-width: 40rem) 16rem, {92 if i == 0 and len(slugs) % 2 else 46}vw') for i, s in enumerate(slugs))
+        whole = pick(f'{prefix}-{c["slug"]}', key, c['slug'], tr(c['anywhere']),
+                     attrs=f' data-name="{a(name)}" data-places="{" ".join(slugs)}"{attrs(slugs)}')
+        out.append(f'<button type="button" class="country-tab" data-country-tab aria-expanded="false" aria-controls="{box}">'
+                   f'{flag(c["slug"])}<span class="country-name">{e(name)}</span> <span class="country-held" data-held="{a(held)}" '
+                   f'data-one="{a(ui("1 chosen"))}" data-many="{a(ui("{n} chosen"))}">{e(held)}</span></button>'
+                   f'<fieldset class="country" id="{box}" hidden><legend>{e(name)}</legend>'
+                   + (f'<p class="small">{t(tr(c["lead"]))}</p>' if lead else '')
+                   + f'<div class="place-picks">{photos}</div><div class="picks">{whole}</div>{photo_credits(slugs)}</fieldset>')
+    return f'<div class="by-country" data-by-country><div class="countries" role="group" aria-label="{a(ui("Country"))}">{"".join(out)}</div></div>'
 
 
 def filter_group(key, name, any_text, inner):
@@ -1669,10 +1711,13 @@ def stay_index():
     order = stay_order()
     cards = [stay_card(p, r, level=2) for p, r in order]
     total = len(cards)
-    places = where_places()
+    groups = []  # the countries with stays: their places with stays, and how many stays they hold
+    for c in COUNTRIES:
+        n = sum(PLACE[p['place']]['country'] == c['slug'] for p, _ in order)
+        if n:
+            groups.append((c, [q['slug'] for q in places_in(c['slug']) if partners_in(q['slug'])], ui('1 stay') if n == 1 else ui('{n} stays', n=n)))
     show = (f'data-one="{a(ui("Show 1 stay"))}" data-many="{a(ui("Show {n} stays"))}">{e(ui("Show {n} stays", n=total))}')
-    where = filter_group('place', ui('Where'), ui('Any destination'),
-                         f'<div class="place-picks">{"".join(place_pick(s) for s in places)}</div>{photo_credits(places)}')
+    where = filter_group('place', ui('Where'), ui('Any destination'), by_country('place', 'fp', groups))
     types = filter_group('type', ui('Type'), ui('Any type'),
                          '<div class="picks">' + ''.join(filter_pick('type', k, ui(TYPE_NAME[k])) for k in STAY_TYPES) + '</div>')
     guests = filter_group('guests', ui('Guests'), ui('Any number'),
@@ -2000,14 +2045,13 @@ def enquire_page():
                 f'inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-describedby="{fid}-error">'
                 f'{error(fid)}</div>')
 
-    def dest_attrs(q):  # what the script reads of a destination: its types, and the sentence on a type it lacks
-        offer = offer_sentence(q)
-        return f' data-types="{" ".join(place_types(q["slug"]))}"' + (f' data-offer="{a(offer)}"' if offer else '')
-    pictured = where_places()  # the destinations with stays, as in the filter Where: the featured first
-    dest_photos = ''.join(place_pick(s, f'd-{s}', 'destination', dest_attrs(PLACE[s]), '(min-width: 40rem) 9rem, 8.5rem')
-                          for s in pictured)
-    dest_more = [pick(f'd-{q["slug"]}', 'destination', q['slug'], tro(q['name']), attrs=dest_attrs(q))
-                 for c in COUNTRIES for q in places_in(c['slug']) if q['slug'] not in pictured]
+    def dest_attrs(slugs):  # what the script reads of a place or a country: its types, and the sentence on a type a place lacks
+        kinds = [k for k in STAY_TYPES if any(k in place_types(s) for s in slugs)]
+        offer = offer_sentence(PLACE[slugs[0]]) if len(slugs) == 1 else ''
+        return f' data-types="{" ".join(kinds)}"' + (f' data-offer="{a(offer)}"' if offer else '')
+    groups = [(c, [q['slug'] for q in places_in(c['slug'])]) for c in COUNTRIES]
+    destinations = by_country('destination', 'd', [(c, slugs, ui('1 place') if len(slugs) == 1 else ui('{n} places', n=len(slugs)))
+                                                   for c, slugs in groups if slugs], dest_attrs, lead=True)
     on_request = f'<span class="on-request" hidden><span class="visually-hidden">, </span>{e(ui("on request"))}</span>'
     type_picks = ''.join(pick(f't-{k}', 'type', k, inner=e(ui(TYPE_NAME[k])) + on_request) for k in STAY_TYPES)
     stay_groups, count = [], 0
@@ -2080,10 +2124,9 @@ def enquire_page():
       <fieldset class="choice" id="g-destination"{described("g-destination")}>
         <legend class="visually-hidden">{ui("Destination")}</legend>
         <h2 class="step-title">{ui("Where to?")}</h2>{group_error("g-destination")}
-        <div class="place-picks">{dest_photos}</div>
-        {group(ui("More places"), dest_more)}
+        <p class="small step-hint">{ui("First the country, then the places you like.")}</p>
+        {destinations}
         <div class="picks">{pick("f-advise", "advise", "1", ui("Not sure yet: advise me"))}</div>
-        {photo_credits(pictured)}
       </fieldset>
       <fieldset class="choice" id="g-type" aria-describedby="type-offer">
         <legend><h2 class="step-title">{ui("What kind of stay?")}</h2></legend>
@@ -2279,6 +2322,8 @@ def validate():
     for p in PLACES:
         if p['country'] not in COUNTRY:
             problems.append(f'place {p["slug"]}: unknown country {p["country"]}')
+        if not (p.get('image') or {}).get('src'):
+            problems.append(f'place {p["slug"]}: it needs its photo ("image"); the enquiry form and the filter Where show every place with one')
         for im in [p.get('image') or {}] + p.get('gallery', []):
             if im.get('partner'):  # a photo a partner gave us for the site, shown with the partner's credit line
                 if im['partner'] not in PARTNER or not im.get('credit') or im.get('license'):
@@ -2352,6 +2397,13 @@ def validate():
     for c in COUNTRIES:
         if c['slug'] not in COUNTRY_CODE:
             problems.append(f'country {c["slug"]}: add its ISO code to COUNTRY_CODE in scripts/build.py (structured data, catalog)')
+        if c['slug'] not in FLAGS:
+            problems.append(f'country {c["slug"]}: add its flag to FLAGS in scripts/build.py (the buttons of by_country)')
+        for key in ('lead', 'anywhere'):
+            if not c.get(key):
+                problems.append(f'country {c["slug"]}: it needs its "{key}" in content/destinations.json (the enquiry form)')
+        if c['slug'] in PLACE:
+            problems.append(f'country {c["slug"]}: a place has the same slug (the links could not tell them apart)')
     known = {'destination': PLACE, 'type': STAY_TYPES, 'stay': PARTNER, 'interest': EXPERIENCE}
     for key, value in parse_qsl(ENQUIRY_EXAMPLE.split('?', 1)[1]):  # the link llms.txt and the catalog show as an example
         if key not in ENQUIRY_QUERY or any(v not in known[key] for v in value.split(',') if key in known):

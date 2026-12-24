@@ -12,7 +12,7 @@
    - the size (20,000 characters at most, as the spreadsheet), the JSON, "v": 2 and the source;
    - the form's own checks, for "source": "web" only: the field people leave empty ("hp") and the seconds the page was
      open ("t", more than MIN_SECONDS). A browser cannot fake its origin; a script can, so the limits are the real guard;
-   - destinations, stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json),
+   - destinations (or countries), stay_types, stays (with their houses) and interests against the site's catalog (/api/catalog.json),
      read at most every five minutes; a value that copy does not know has the catalog read again past both caches, at
      most once a minute, so a stay just published is taken at once, or at the latest about a minute later. A read of
      the catalog that takes longer than two seconds counts as failed: the copy decides.
@@ -41,7 +41,9 @@ const EXEC = /^https:\/\/script\.google\.com\/(?:a\/macros\/[a-z0-9.-]+|macros)\
 const ID = /^[A-Z][A-Z0-9-]{2,39}$/;                  // the spreadsheet's reference: ENQ-2026-0001
 const CODE = /^[a-z_]{1,40}(?::[a-z_.]{1,60})?$/;     // its error codes: busy, invalid_field:agent.name
 const STATUS = { busy: 503, forbidden: 502, server_error: 502, unavailable: 502, too_many: 429 };
-const LISTS = { destinations: 'destinations', stay_types: 'types', interests: 'interests' };  // key: the catalog's list
+const LISTS = {  // key: the lists of the catalog that hold its values (a country stands for anywhere in it)
+  destinations: ['destinations', 'countries'], stay_types: ['types'], interests: ['interests'],
+};
 
 /* what a copy of the Worker keeps between enquiries: plain values only. In a Worker one request never awaits a
    promise another request has made; that can leave it without an answer */
@@ -120,10 +122,10 @@ async function readBody(request) {  // the bytes of the body, or null once they 
 
 function offCatalog(q, catalog) {  // the first key with a value the catalog does not list, or ''
   if (!catalog) return '';  // not readable just now: the spreadsheet still checks the form of every value
-  for (const [key, list] of Object.entries(LISTS)) {
+  for (const [key, lists] of Object.entries(LISTS)) {
     const v = q[key];
     if (v === undefined || v === null) continue;
-    const known = new Set((catalog[list] || []).map((x) => x.slug));
+    const known = new Set(lists.flatMap((list) => catalog[list] || []).map((x) => x.slug));
     if (!Array.isArray(v) || v.some((x) => !known.has(x))) return key;
   }
   if (q.stays === undefined || q.stays === null) return '';
