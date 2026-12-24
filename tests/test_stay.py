@@ -161,7 +161,8 @@ with sync_playwright() as pw:
     # "Show more stays", Back from a stay, another language
     pg.goto(BASE + '/stay/')
     pg.click('[data-show-more]')
-    check(visible_cards(pg) == 24 and pg.evaluate('history.state && history.state.shown') == 24, 'twelve more; the history entry keeps the number')
+    check(visible_cards(pg) == 24 and pg.evaluate('JSON.stringify(history.state)') == '{"shown":24}',
+          'twelve more; the history entry keeps the number, and nothing else')
     check(pg.evaluate('document.activeElement.closest(".card") === document.querySelectorAll("#stay-grid > .card")[12]'),
           'the focus goes to the first stay just shown')
     pg.click('#stay-grid > .card >> nth=20 >> .card-link')
@@ -176,6 +177,22 @@ with sync_playwright() as pw:
     pg.goto(BASE + links[3])
     check(pg.is_checked('#ft-chalet') and pg.is_checked('#fw-pool') and pg.inner_text('[data-filter-count]').endswith('Unterkünfte'),
           f'the German page opens with the same choice ({pg.inner_text("[data-filter-count]")})')
+
+    # what the page keeps is what the privacy policy says (3.4, in English and German): the four filters in the
+    # address and, in the history entry, the number of stays shown; in the browser's storage nothing but the visitor's
+    # list (3.2), and no cookie. A new filter or a new key in the history entry needs its own words in 3.4.
+    pg.goto(BASE + '/stay/?place=lech,megeve&type=chalet&guests=10&with=ski-in')
+    kept = pg.evaluate('''() => ({ keys: [...new URLSearchParams(location.search).keys()], state: Object.keys(history.state || {}),
+        local: Object.keys(localStorage).filter(k => k !== 'everflow-enquiry-list'), session: Object.keys(sessionStorage), cookie: document.cookie })''')
+    check(kept == {'keys': ['place', 'type', 'guests', 'with'], 'state': ['shown'], 'local': [], 'session': [], 'cookie': ''},
+          f'the address keeps the four filters, the history entry only the number shown, and nothing else is stored ({kept})')
+    for lang in ('', 'es/', 'pt/', 'de/'):
+        privacy = open(os.path.join(ROOT, '_site', lang + 'datenschutz.html'), encoding='utf-8').read()
+        check('On the “Where to stay” page, the filters you choose (destinations, type of stay, number of guests, must-haves) are kept in the page address' in privacy
+              and 'the history entry notes how many stays were shown' in privacy
+              and 'Auf der Seite „Unterkünfte“' in privacy and 'die gewählten Filter (Reiseziele, Unterkunftsart, Zahl der Gäste, Ausstattung)' in privacy
+              and 'der Verlaufseintrag vermerkt, wie viele Unterkünfte angezeigt wurden' in privacy,
+              f'/{lang}datenschutz.html (3.4, English and German) names the filters in the address and the number in the history entry')
 
     # the house's kicker like a hotel's: type, place, country
     pg.goto(BASE + '/stay/')
