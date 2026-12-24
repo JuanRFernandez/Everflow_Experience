@@ -17,8 +17,9 @@ and in CI on every pull request.
     for a destination, sits in a <figure> whose caption is one of the partner's credit lines ("© Owner",
     or "Photo courtesy of the owner"; for a destination's photo, the credit content/destinations.json
     names); every credit is in the Impressum. Destination photos shown as a set without a caption each
-    (the filter Where) share one line "Photos: …" (data-credits), which must hold the credit of every one
-    of them that has a credit; a photo of a stay never goes without its own caption.
+    (the filter Where, the enquiry's "Where to?") share one line "Photos: …" (data-credits), which must
+    hold the credit of every one of them that has a credit; a photo of a stay never goes without its own
+    caption.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
     description attributes, in the schema.org data and in the script's texts; in every language in the

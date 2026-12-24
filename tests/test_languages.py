@@ -140,6 +140,24 @@ with sync_playwright() as pw:
     check('Unterkünfte: Chalet 141 (Chalets in Megève)' in text and 'Reiseziel: Megève' in text and 'Seite: /de/enquire/ (de)' in text, f'the WhatsApp message is in German ({text[:120]!r})')
     check('Art der Unterkunft: Chalet' in text, 'the German message names the type of stay "Art der Unterkunft"')
     check(pg.locator('#enquiry a[href="/de/datenschutz.html#anfrageformular"]').count() == 1, 'the German form leads to the form section of the German privacy policy')
+    control = '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4'
+    pg.goto(BASE + '/de' + control)
+    steps = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.map(e => e.textContent.trim())')
+    check(steps == ['Wohin?', 'Welche Art von Unterkunft?', 'Unterkünfte', 'Was möchten Sie unternehmen?', 'Wann und wer', 'Ihre Angaben'], f'the six questions in German ({steps})')
+    check(pg.text_content('#g-destination .choice-group > legend').strip() == 'Weitere Reiseziele' and pg.text_content('.enquire-direct h2').strip() == 'Oder schreiben Sie uns direkt.',
+          '"Weitere Reiseziele" and "Oder schreiben Sie uns direkt."')
+    card = pg.eval_on_selector_all('[data-trip] dt, [data-trip] dd', 'els => els.map(e => e.textContent)')
+    check(pg.inner_text('#trip-title') == 'Ihre Reise bisher' and card == ['Reiseziel', 'Lech am Arlberg, Megève', 'Unterkunft', 'Chalet', 'Aktivitäten', 'Ski- und Snowboardunterricht, Kulinarik und Wein',
+                                                                           'Wann', 'Flexible Reisedaten', 'Gäste', '6 Erwachsene, 4 Kinder'], f'the German card repeats the control ({card})')
+    pg.goto(BASE + '/de/enquire/?adults=1&children=1')
+    check(pg.text_content('[data-trip-guests]') == '1 Erwachsener, 1 Kind' and pg.text_content('[data-trip-where]') == 'Noch nicht gewählt', 'one of each in German; "Noch nicht gewählt"')
+    for lang, title, chalet, guests, flexible, empty in (('es', 'Tu viaje hasta ahora', 'Chalet', '6 adultos, 4 niños', 'Fechas flexibles', 'Todavía sin elegir'),
+                                                         ('pt', 'Sua viagem até agora', 'Chalé', '6 adultos, 4 crianças', 'Datas flexíveis', 'A definir')):
+        pg.goto(f'{BASE}/{lang}{control}')
+        check(pg.inner_text('#trip-title') == title and pg.text_content('[data-trip-guests]') == guests and pg.text_content('[data-trip-when]') == flexible
+              and pg.text_content('[data-trip-stay]') == chalet, f'/{lang}/: the card in the page\'s language ({pg.inner_text("[data-trip]")!r})')
+        pg.goto(f'{BASE}/{lang}/enquire/')
+        check(pg.eval_on_selector_all('[data-trip] dd', 'els => els.map(e => e.textContent)') == [empty] * 5, f'/{lang}/: "{empty}" on every line, whatever its gender')
     pg.goto(BASE + '/de/destinations/las-lenas/')
     check('Atenas-Gebäude' in pg.inner_text('#stay'), 'the building is "Atenas-Gebäude" on the German page')
 

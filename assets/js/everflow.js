@@ -20,6 +20,15 @@
     location.replace('/stay/');  // hotels and chalets were an experience until 21.10.2026; they have their own pages
   }
 
+  /* ---------- a destination's photo (the filter Where, the enquiry's "Where to?"): its checkbox sits in a corner, so
+     when the keyboard brings the focus there, the whole photo comes into view, also in a row that slides ---------- */
+  document.addEventListener('focusin', function (ev) {
+    var box = ev.target;
+    if (!box.matches || !box.matches('.place-pick input')) return;
+    try { if (!box.matches(':focus-visible')) return; } catch (err) { /* an older browser: show it anyway */ }
+    box.parentNode.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
   /* ---------- mobile menu ---------- */
   function initMenu() {
     var header = $('.site-header');
@@ -562,6 +571,7 @@
         try { history.replaceState(state, '', location.pathname + s + location.hash); } catch (err) { /* too many changes at once: the next one writes it */ }
       }
       langLinks.forEach(function (l) { l[0].setAttribute('href', l[1] + s); });
+      tripCard();  // also after the changes the script makes itself (the list, a link, an enquiry sent)
     }
     /* a jump within the page (the header's list link, the skip link) opens a history entry of its own, and Back or
        Forward between such entries keeps the form as it is: the entry shown gets the form's address and note at once.
@@ -585,6 +595,32 @@
       set(to, 'max', today(3));
       set(to, 'min', iso.test(from.value) && from.value > today() ? from.value : today());
     }
+
+    /* the card "Your trip so far": the choices in five lines, in the page's words; it only reads the form */
+    var card = $('[data-trip]', form);
+    function tripCard() {
+      if (!card) return;
+      function show(key, text) {
+        var dd = $('[data-trip-' + key + ']', card);
+        dd.textContent = text || card.getAttribute('data-empty');
+        dd.classList.toggle('is-empty', !text);
+      }
+      var people = $('[data-trip-guests]', card);
+      function many(n, one, more) { return people.getAttribute('data-' + (n === 1 ? one : more)).split('{n}').join(n); }
+      // commas between the items ("Ski and snowboard coaching, Culinary and wine"); a stay's label has a comma of its own
+      // ("Rote Wand Gourmet Hotel, Lech am Arlberg"), so semicolons between the stays, and a dot before them
+      show('where', chosen('destination').map(nameOf).concat(advise.checked ? [nameOf(advise)] : []).join(', '));
+      var picked = chosenStays().map(function (x) { return x[1] ? x[1].value : nameOf(x[0]); });
+      show('stay', [chosen('type').map(nameOf).join(', '), picked.join('; ')].filter(Boolean).join(' · '));
+      show('interest', chosen('interest').map(nameOf).join(', '));
+      var arrive = day(from.value), leave = day(to.value);  // one date alone keeps its side of the dash
+      var days = arrive && leave ? arrive + ' – ' + leave : arrive ? arrive + ' –' : leave ? '– ' + leave : '';
+      show('when', [days, field('dates'), flexible.checked ? card.getAttribute('data-flexible') : ''].filter(Boolean).join(' · '));
+      var adults = parseInt(field('adults'), 10), kids = parseInt(field('children'), 10);
+      show('guests', [adults > 0 ? many(adults, 'adult', 'adults') : '', kids > 0 ? many(kids, 'child', 'children') : ''].filter(Boolean).join(', '));
+    }
+    form.addEventListener('input', tripCard);
+    form.addEventListener('change', tripCard);
 
     dests.concat(kinds).forEach(function (b) {
       b.addEventListener('change', function () { var line = refresh(true); status.textContent = line; write(); });
@@ -625,6 +661,8 @@
     ages();
     phoneNeeded();
     limits();
+    tripCard();
+    if (card) card.hidden = false;
     if (location.search || applied.length) write();  // a value the page does not know, or free text, leaves the address
     function follow() {  // the form follows the list, and says so: a change event on the form itself, which does not bubble
       if (sentHere) { showList(); return; }  // a form sent shows what was sent

@@ -1,7 +1,8 @@
 """Browser checks for the enquiry form: the choices (destinations, types with "on request", stays and their houses,
 activities), dates, group and reply channel; the link in (several values per key, the contact after #) and out (the
 address keeps the trip); every enquiry link of the site; the checks; the message in EN, ES, PT and DE; time zones; no
-script; forced colours. Also the stay labels, Atenas Building, Interalpen 5,400 m², the FAQ, the hero note,
+script; forced colours; the look (six numbered questions, the places in photos, the trip so far beside the questions or,
+on a phone, before the send buttons). Also the stay labels, Atenas Building, Interalpen 5,400 m², the FAQ, the hero note,
 experiences without a status, the SVG wordmark, members without a photo and the guests' words.
 python -X utf8 test_enquiry.py <repo root>"""
 import datetime
@@ -138,6 +139,14 @@ def focus(pg):
 def query(pg):  # the address, once the form has written it (it waits 250 ms)
     pg.wait_for_timeout(400)
     return parse_qs(urlparse(pg.url).query)
+
+
+def until(pg, done, seconds=2):  # a state the page reaches by itself (a smooth scroll, a timer)
+    for _ in range(int(seconds * 20)):
+        if done():
+            return True
+        pg.wait_for_timeout(50)
+    return done()
 
 
 def offers(pg):
@@ -491,14 +500,17 @@ with sync_playwright() as pw:
     check(p2.is_visible('#f-ages') and not p2.is_visible('.house-toggle') and not p2.is_visible('[data-show-all]') and not p2.is_visible('#enquiry .actions'),
           'no script: the ages field shows; no toggles, no "Show all", no send buttons')
     check(p2.is_visible('noscript p') or 'needs JavaScript' in p2.inner_text('#enquiry'), 'no script: the note says how to write instead')
+    check(not p2.is_visible('[data-trip]') and p2.locator('#g-destination .place-pick').count() == 10, 'no script: no trip card (the script fills it); the ten photos stay')
+    tracks = p2.evaluate('getComputedStyle(document.getElementById("enquiry")).gridTemplateColumns')
+    check(len(tracks.split()) == 1, f'no script: the form takes the whole width, no empty column for the card ({tracks})')
     nojs.close()
 
     # 13. forced colours: a chosen pick keeps a stronger border
     forced = browser.new_context(viewport={'width': 1280, 'height': 900}, forced_colors='active')
     pf = forced.new_page()
-    pf.goto(BASE + '/enquire/?destination=lech')
-    widths = pf.evaluate('["#d-lech", "#d-zermatt"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
-    check(widths[0] == '2px' and widths[1] != '2px', f'forced colours: the chosen pick stands out ({widths})')
+    pf.goto(BASE + '/enquire/?destination=lech,zermatt')
+    widths = pf.evaluate('["#d-lech", "#d-courchevel", "#d-zermatt", "#d-gstaad"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
+    check(widths[0] == '2px' and widths[1] != '2px' and widths[2] == '2px' and widths[3] != '2px', f'forced colours: a chosen photo and a chosen button stand out ({widths})')
     forced.close()
 
     # 14. Atenas Building, Interalpen, FAQ, hero note, experiences, logo (English)
@@ -558,11 +570,150 @@ with sync_playwright() as pw:
     check('house=Chalet%20141' in h and 'type=chalet' in h, f'the full-screen button opens the enquiry for the house ({h})')
     pg.keyboard.press('Escape')
 
-    # 17. widths
+    # 17. the look: six numbered questions, the places in photos, the trip so far beside them (below them on a phone)
+    pg.goto(BASE + '/enquire/')
+    titles = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.filter(e => e.offsetParent !== null).map(e => e.textContent.trim())')
+    check(titles == ['Where to?', 'What kind of stay?', 'Where to stay', 'What would you like to do?', 'When and who', 'Your details'], f'six questions, in order ({titles})')
+    marks = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.map(e => e.tagName + "|" + getComputedStyle(e).counterIncrement + "|" + getComputedStyle(e, "::before").content)')
+    check(len(marks) == 6 and all(m.startswith('H2|step 1|') and 'counter(step' in m for m in marks), f'each question a heading, numbered by the stylesheet ({marks[:2]})')
+    names = pg.eval_on_selector_all('#enquiry fieldset.choice[id]', 'els => els.map(e => e.id + ":" + e.querySelector("legend").textContent.trim())')
+    check(names == ['g-destination:Destination', 'g-type:What kind of stay?', 'g-stay:Where to stay', 'g-interest:What would you like to do?', 'g-when:When',
+                    'g-group:Who is travelling', 'g-details:Your details'], f'the names of the groups, which the checks report ({names})')
+    picks = pg.eval_on_selector_all('#g-destination .place-picks input', 'els => els.map(e => e.value)')
+    check(picks == build.where_places() and len(picks) == 10, f'the ten places with a stay of ours, in photos, in the order of "Where to stay" ({picks})')
+    loaded = pg.evaluate('''async () => { const imgs = [...document.querySelectorAll("#g-destination .place-pick img")];
+        imgs.forEach(i => { i.loading = "eager"; }); await Promise.all(imgs.map(i => i.decode().catch(() => null)));
+        return imgs.map(i => i.naturalWidth > 0 && i.alt === ""); }''')
+    check(len(loaded) == 10 and all(loaded), f'each photo loads, as decoration: the name is the label ({loaded})')
+    check(pg.locator('#g-destination .credit-line').count() == 1, 'one credit line under the photos')
+    more = pg.eval_on_selector_all('#g-destination input[name="destination"]', 'els => els.filter(e => !e.closest(".place-picks")).map(e => e.value)')
+    check(more == [p['slug'] for c in build.COUNTRIES for p in build.places_in(c['slug']) if p['slug'] not in picks] and len(more) == len(build.PLACES) - 10,
+          f'the other places under "More places", in the order of the countries ({more})')
+    check(pg.text_content('#g-destination .choice-group > legend').strip() == 'More places' and pg.evaluate('!!document.querySelector("#g-destination #f-advise")'),
+          '"More places", and "Not sure yet: advise me" with the places')
+    empty = pg.eval_on_selector_all('[data-trip] dd', 'els => els.map(e => e.textContent + (e.classList.contains("is-empty") ? "|empty" : ""))')
+    check(pg.is_visible('[data-trip]') and pg.inner_text('#trip-title') == 'Your trip so far' and empty == ['Not chosen yet|empty'] * 5, f'the trip so far: five lines, nothing chosen yet ({empty})')
+
+    def trip(p):
+        return p.eval_on_selector_all('[data-trip] dd', 'els => els.map(e => e.textContent)')
+
+    control = ['Lech am Arlberg, Megève', 'Chalet', 'Ski and snowboard coaching, Culinary and wine', 'Flexible dates', '6 adults, 4 children']
+    for sel in ('#d-lech', '#d-megeve', '#t-chalet', '#i-ski-coaching', '#i-culinary-and-wine', '#f-flexible'):
+        pg.check(sel)
+    pg.fill('#f-adults', '6')
+    pg.fill('#f-children', '4')
+    check(trip(pg) == control and pg.locator('[data-trip] dd.is-empty').count() == 0, f'the control: the card repeats every choice ({trip(pg)})')
+    q = query(pg)
+    check(q.get('destination') == ['lech,megeve'] and q.get('interest') == ['ski-coaching,culinary-and-wine'] and q.get('adults') == ['6'] and q.get('children') == ['4'],
+          f'the address keeps the choices as before ({q})')
+    pg.fill('#f-ages', '4, 6, 9, 12')
+    text = whatsapp_text(pg)
+    check(all(x in text.split('\n') for x in ('Destination: Lech am Arlberg · Megève', 'Type of stay: Chalet', 'Activities: Ski and snowboard coaching · Culinary and wine',
+                                              'Dates: My dates are flexible', 'Adults: 6', 'Children: 4')), f'the message as before ({text!r})')
+    pg.goto(BASE + '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4')
+    check(trip(pg) == control, 'the same choices by link: the same card')
+    lay = pg.evaluate('''() => { const r = s => document.querySelector(s).getBoundingClientRect(), c = r("[data-trip]");
+        return {left: c.left, main: r(".form-main").right, top: c.top, first: r(".form-main").top, aside: r(".enquire-aside").top, form: r("#enquiry").bottom,
+                position: getComputedStyle(document.querySelector("[data-trip]")).position}; }''')
+    check(lay['position'] == 'sticky' and lay['left'] >= lay['main'] and abs(lay['top'] - lay['first']) < 2, f'1280 px: the card beside the questions, level with their first line ({lay})')
+    check(lay['aside'] >= lay['form'], f'1280 px: "Or write to us directly" below the form ({lay})')
+    pg.locator('#g-details').scroll_into_view_if_needed()
+    seen = pg.evaluate('''() => { const c = document.querySelector("[data-trip]").getBoundingClientRect();
+        return [Math.round(c.top - document.querySelector(".site-header").getBoundingClientRect().bottom), Math.round(innerHeight - c.bottom)]; }''')
+    check(seen[0] >= 0 and seen[1] >= 0, f'1280 px: at "Your details" the card is still in view, below the header ({seen})')
+    pg.evaluate('window.scrollTo({top: document.getElementById("g-interest").getBoundingClientRect().top + scrollY - 120, behavior: "instant"})')
+    pg.wait_for_timeout(200)  # the page scrolls smoothly by default: start from where it stands
+    box = pg.locator('[data-trip]').bounding_box()
+    pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    before = pg.evaluate('scrollY')
+    pg.mouse.wheel(0, 600)
+    check(until(pg, lambda: pg.evaluate('scrollY') > before + 300), f'the wheel over the card scrolls the page ({before} -> {pg.evaluate("scrollY")})')
+    pg.focus('#d-las-lenas')
+    pg.keyboard.press('Tab')
+    check(focus(pg) == 'd-innsbruck', f'Tab from the last photo goes on to "More places", not through the credits ({focus(pg)})')
+    pg.uncheck('#d-lech')
+    pg.uncheck('#d-megeve')
+    check(trip(pg)[0] == 'Not chosen yet' and pg.locator('[data-trip-where].is-empty').count() == 1, 'both places let go: "Not chosen yet" again')
+    pg.goto(f'{BASE}/enquire/?advise=1&destination=megeve&type=chalet&house=Chalet%20141&date_from={YEAR}-02-06&date_to={YEAR}-02-13&adults=1&children=1')
+    pg.fill('#f-dates', 'Carnival week')
+    want = ['Megève, Not sure yet: advise me', 'Chalet · Chalet 141', 'Not chosen yet', f'February 6, {YEAR} – February 13, {YEAR} · Carnival week', '1 adult, 1 child']
+    check(trip(pg) == want, f'a house, dates and one of each: the card says so ({trip(pg)})')
+    pg.goto(f'{BASE}/enquire/?date_to={YEAR}-02-13')
+    alone = trip(pg)[3]
+    pg.goto(f'{BASE}/enquire/?date_from={YEAR}-02-06')
+    check([alone, trip(pg)[3]] == [f'– February 13, {YEAR}', f'February 6, {YEAR} –'], f'one date alone keeps its side of the dash ({alone}, {trip(pg)[3]})')
+    pg.goto(BASE + '/enquire/?destination=lech,seefeld&stay=rote-wand,interalpen-tyrol')
+    check(sorted(trip(pg)[1].split('; ')) == ['Interalpen-Hotel Tyrol, Seefeld in Tirol', 'Rote Wand Gourmet Hotel, Lech am Arlberg'],
+          f'stays without houses: their labels, a semicolon between them, as each has a comma of its own ({trip(pg)[1]})')
+    many = '&'.join('house=' + quote(r['name']) for s in ('chalets-megeve', 'chalets-courchevel') for r in build.PARTNER[s]['residences'])
+    pg.goto(f'{BASE}/enquire/?destination=megeve,courchevel&type=chalet,apartment&{many}')
+    pg.locator('#g-details').scroll_into_view_if_needed()
+    tall = pg.evaluate('''() => { const c = document.querySelector("[data-trip]").getBoundingClientRect();
+        return [Math.round(c.top - document.querySelector(".site-header").getBoundingClientRect().bottom), Math.round(innerHeight - c.bottom)]; }''')
+    check(tall[0] >= 0 and tall[1] >= 0 and 'Chalet 141' in pg.text_content('[data-trip-stay]'), f'every house chosen: the card still fits the window, the whole list for a screen reader ({tall})')
+    heavy = (f'/enquire/?destination=lech,courchevel,laax,engelberg,megeve,kitzbuehel,seefeld,munich&advise=1&type=hotel,chalet,apartment&{many}'
+             f'&interest=ski-coaching,heli-and-backcountry,private-guiding,culinary-and-wine,wellness-and-spa,summer&date_from={YEAR}-02-06&date_to={YEAR}-02-13&flexible=1'
+             '&adults=12&children=4')
+    for size in ((1366, 650), (1280, 720), (1440, 900)):
+        c = browser.new_context(viewport={'width': size[0], 'height': size[1]})
+        p = c.new_page()
+        p.goto(BASE + heavy)
+        p.fill('#f-dates', 'Carnival week, or the week after if the snow is better then')
+        p.locator('#g-details').scroll_into_view_if_needed()
+        fit = p.evaluate('''() => { const c = document.querySelector("[data-trip]"), r = c.getBoundingClientRect();
+            return [getComputedStyle(c).position, c.scrollHeight - c.clientHeight, Math.round(innerHeight - r.bottom)]; }''')
+        check(fit[0] == 'sticky' and fit[1] <= 1 and fit[2] >= 0, f'{size[0]}x{size[1]}, everything chosen: the card follows the form and shows every line whole ({fit})')
+        c.close()
+    c = browser.new_context(viewport={'width': 1280, 'height': 560})
+    p = c.new_page()
+    p.goto(BASE + heavy)
+    check(p.evaluate('getComputedStyle(document.querySelector("[data-trip]")).position') == 'static', 'a window too low for the card: it stays at the top, beside the questions')
+    c.close()
+    for w in (1024, 900):
+        c = browser.new_context(viewport={'width': w, 'height': 900})
+        p = c.new_page()
+        p.goto(BASE + '/enquire/?destination=courchevel,megeve')
+        bands = p.evaluate('''() => ["courchevel", "megeve"].map(s => { const l = document.getElementById("d-" + s).parentNode;
+            return Math.round(l.getBoundingClientRect().bottom - l.querySelector(".place-pick-name").getBoundingClientRect().bottom); })''')
+        rows = p.evaluate('''() => { const tops = [...document.querySelectorAll("#g-destination .place-pick")].map(l => Math.round(l.getBoundingClientRect().top));
+            return [...new Set(tops)].map(t => tops.filter(x => x === t).length); }''')
+        check(all(b <= 2 for b in bands), f'{w} px: a chosen photo\'s name band reaches its bottom edge ({bands})')
+        check(max(rows) <= 5 and rows[0] == max(rows), f'{w} px: at most five photos a row ({rows})')
+        c.close()
+    phone = browser.new_context(viewport={'width': 320, 'height': 700}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pp = phone.new_page()
+    pp.goto(BASE + '/enquire/')
+    peek = pp.evaluate('''() => { const strip = document.querySelector("#g-destination .place-picks").getBoundingClientRect();
+        return Math.round(strip.right - document.getElementById("d-megeve").parentNode.getBoundingClientRect().left); }''')
+    check(peek >= 16, f'320 px: a slice of the third column shows, so the row reads as one that slides ({peek} px)')
+    phone.close()
+    phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pp = phone.new_page()
+    pp.goto(BASE + '/enquire/')
+    pp.focus('#d-engelberg')
+    pp.keyboard.press('Tab')  # to Megève, the third column, half out of the row
+    pp.wait_for_timeout(400)
+    whole = pp.evaluate('''() => { const s = document.querySelector("#g-destination .place-picks").getBoundingClientRect(),
+        l = document.activeElement.parentNode.getBoundingClientRect(); return [document.activeElement.id, Math.round(l.left - s.left), Math.round(s.right - l.right)]; }''')
+    check(whole[0] == 'd-megeve' and min(whole[1:]) >= 0, f'phone: Tab brings the whole photo into the sliding row ({whole})')
+    phone.close()
+    phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pp = phone.new_page()
+    pp.goto(BASE + '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4')
+    order = pp.evaluate('''() => { const r = s => document.querySelector(s).getBoundingClientRect();
+        return {details: r("#g-details").bottom, top: r("[data-trip]").top, bottom: r("[data-trip]").bottom, actions: r("#enquiry .actions").top,
+                aside: r(".enquire-aside").top, form: r("#enquiry").bottom, position: getComputedStyle(document.querySelector("[data-trip]")).position}; }''')
+    check(order['position'] == 'static' and order['details'] <= order['top'] and order['bottom'] <= order['actions'], f'phone: the card after the questions, before the send buttons ({order})')
+    check(order['aside'] >= order['form'] and trip(pp) == control, 'phone: the card repeats the control; "Or write to us directly" below the form')
+    phone.close()
+
+    # 18. widths
     for w in (320, 360, 390, 768, 1024, 1280, 1440):
         c = browser.new_context(viewport={'width': w, 'height': 900})
         p3 = c.new_page()
         for path in ['/', '/es/', '/pt/', '/enquire/', '/es/enquire/', '/pt/enquire/', '/de/enquire/', '/enquire/?destination=megeve&stay=chalets-megeve&type=chalet',
+                     '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4',
+                     '/de/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4',
                      '/enquire/?destination=zermatt,laax,megeve&type=hotel&house=Chalet%20141&children=2', '/about/', '/experiences/', '/stay/apartments-las-lenas/']:
             p3.goto(BASE + path)
             over = p3.evaluate('document.documentElement.scrollWidth - window.innerWidth')
