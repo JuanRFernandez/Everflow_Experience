@@ -621,7 +621,8 @@ with sync_playwright() as pw:
     seen = pg.evaluate('''() => { const c = document.querySelector("[data-trip]").getBoundingClientRect();
         return [Math.round(c.top - document.querySelector(".site-header").getBoundingClientRect().bottom), Math.round(innerHeight - c.bottom)]; }''')
     check(seen[0] >= 0 and seen[1] >= 0, f'1280 px: at "Your details" the card is still in view, below the header ({seen})')
-    pg.evaluate('window.scrollTo(0, document.getElementById("g-interest").getBoundingClientRect().top + scrollY - 120)')
+    pg.evaluate('window.scrollTo({top: document.getElementById("g-interest").getBoundingClientRect().top + scrollY - 120, behavior: "instant"})')
+    pg.wait_for_timeout(200)  # the page scrolls smoothly by default: start from where it stands
     box = pg.locator('[data-trip]').bounding_box()
     pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
     before = pg.evaluate('scrollY')
