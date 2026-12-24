@@ -74,6 +74,12 @@
           "Hot tub",
           "Butler and private chef"
         ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "A warm, traditional alpine chalet in Oberlech, with wide mountain views.",
         "about": "Chalet Mimi in Oberlech comes with a 24/7 butler, an in-house chef, a wine cellar and a heated outdoor hot tub facing the mountains. Besides the master suite, it has three double rooms, two of them with a connected bunk room for children. The spa has a 14 m indoor pool with a cinema screen, a bio sauna and a steam bath.",
         "photos": [
@@ -143,6 +149,12 @@
           "Sauna",
           "Butler and private chef",
           "Gym"
+        ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "gym"
         ],
         "card": "A chalet in Oberlech with a \"northern chic meets alpine luxury\" interior and panoramic mountain views.",
         "about": "The Barn in Oberlech is designed in a \"northern chic meets alpine luxury\" style and comes with a 24/7 butler and a private chef. Its private spa has a 14 m indoor pool, a sauna, a steam room, a gym and a treatment room. It also has a wine cellar and an entertainment room with a bar that can be used as a cinema, a games room or for private events.",
@@ -214,6 +226,11 @@
           "Gym",
           "Pets welcome"
         ],
+        "features": [
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "Close to the centre of Lech, with panoramic views over the village.",
         "about": "The Falcon lies close to the centre of Lech, a stone's throw from the Schlosskopf chairlift, with panoramic views over the village and the surrounding mountains. It has four individually designed bedrooms, a wine cellar with a tasting area, and a spa with a hot tub and a bio sauna. Pets are welcome.",
         "photos": [
@@ -280,6 +297,10 @@
           "Sauna",
           "Gym",
           "Games room"
+        ],
+        "features": [
+          "spa",
+          "gym"
         ],
         "card": "In the heart of Lech, with views of the Omeshorn; three units to take separately or together.",
         "about": "Arla Luxury Home is a chalet a few minutes' walk from the centre of Lech, with views of the Omeshorn. Its three units can be taken separately or together, for two to ten guests. Guests also have access to the spa and the 23-metre pool of the neighbouring Hotel Aurelio.",
@@ -348,6 +369,9 @@
         "highlights": [
           "Sauna",
           "Pets welcome"
+        ],
+        "features": [
+          "spa"
         ],
         "card": "A traditional alpine chalet in Lech, with an 18th-century Stube.",
         "about": "Chalet Toda is a traditional alpine chalet in a quiet yet central spot in Lech, a short walk from the Rüfikopf and Schlegelkopf lifts. The 18th-century Stube seats six at its dining table, every bedroom has a balcony with mountain views, and there is a private sauna. Pets are welcome.",
@@ -418,6 +442,9 @@
           "Private lifts between floors",
           "Kitchens by David Linley"
         ],
+        "features": [
+          "spa"
+        ],
         "card": "A landmark chalet in the hamlet of St. Christoph, with valley views from its elevated position.",
         "about": "In the small hamlet of St. Christoph, Skyfall has four apartments of 116 to 275 m² across four floors. The two largest can be combined through private lifts into one 550 m² residence for up to 21 guests. There are saunas, freestanding bathtubs and kitchens designed by David Linley.",
         "photos": [
@@ -484,6 +511,11 @@
           "Sauna",
           "Hot tub"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "An apartment house in the quiet Omesberg area, looking out to the Omeshorn; the pictures are renderings.",
         "about": "ULA Signature is an apartment house in the quiet Omesberg area, about five minutes' walk from the centre of Lech. Its six suites and apartments, of about 50 to 150 m², can be taken separately, combined or as a whole house, and several have their own hot tub. The house has a restaurant and a spa with an indoor pool, a sauna and a steam bath. The pictures are renderings.",
         "renderings": true,
@@ -538,6 +570,9 @@
         "highlights": [
           "Sauna",
           "Infrared cabin"
+        ],
+        "features": [
+          "spa"
         ],
         "card": "A renovated house of six apartments in the quiet Omesberg area.",
         "about": "ULA Easy Stay is a lovingly renovated house in the quiet Omesberg area, about five minutes' walk from the centre of Lech and the lifts. Each of its six apartments has a living area, a kitchen and a private balcony with mountain views, and the whole house can also be taken as one. Guests share a sauna and an infrared cabin.",
@@ -613,6 +648,11 @@
       "Club Chalet for up to 16 guests",
       "23 m indoor pool",
       "Spa of over 1,000 m²"
+    ],
+    "features": [
+      "ski-in",
+      "pool",
+      "spa"
     ],
     "lead": "A boutique hotel in Lech, ski-in and ski-out, directly on the Schlegelkopf slope and a few minutes' walk from the centre. Next door, connected by an underground passage, the Club Chalet hosts up to 16 guests with a private chef and butler.",
     "facts": [
@@ -698,6 +738,10 @@
     "highlights": [
       "Heated indoor and outdoor pool",
       "1,500 m² spa"
+    ],
+    "features": [
+      "pool",
+      "spa"
     ],
     "lead": "In Zug, the hamlet just outside Lech am Arlberg. A hotel known for its cooking, with the slopes within easy reach: the Zugerbergbahn gondola takes you from Zug into the Lech Zürs ski area.",
     "facts": [
@@ -829,6 +873,12 @@
           "Hot tub",
           "Gym"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "At Le Jaillet, overlooking the village, with views of Mont Blanc.",
         "about": "Chalet 141 stands at Le Jaillet, overlooking the village, with views of Mont d'Arbois, Rochebrune and Mont Blanc. The centre is within walking distance. Its wellness area has an indoor pool, a hammam, a gym and a massage room.",
         "photos": [
@@ -889,6 +939,11 @@
           "Hammam",
           "Hot tub"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "In the heart of Megève's historic pedestrian centre.",
         "about": "A modern chalet on five levels in the heart of Megève's historic pedestrian centre. It has a large living area with a fireplace and a separate kitchen. The wellness area has a sauna, a hammam and a massage room, and there is also an indoor pool and an outdoor hot tub.",
         "photos": [
@@ -947,6 +1002,11 @@
           "Hot tub",
           "Gym"
         ],
+        "features": [
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "A contemporary chalet with its living area around the fireplace, close to the village shops.",
         "about": "Chalet Allobroges is less than five minutes' walk from the shops in the village centre. The living area is set around the fireplace, and the interiors are full of light. The wellness area has a sauna and a gym, and there is an indoor hot tub.",
         "photos": [
@@ -1003,6 +1063,11 @@
           "Sauna",
           "Hammam",
           "Gym"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "gym"
         ],
         "card": "Two chalets taken together, with views of the Mont d'Arbois and Rochebrune slopes.",
         "about": "Two chalets taken together, five minutes' walk from the village centre with its restaurants and shops. They look out to the Mont d'Arbois and Rochebrune slopes. The wellness area has an indoor pool, a sauna and a hammam, and there is a fully equipped fitness room.",
@@ -1063,6 +1128,12 @@
           "Hot tub",
           "Cinema room"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "A chalet in a quiet area of Demi-Quartier, near Megève, with a private cinema room.",
         "about": "Chalet Apollo stands in a quiet area of Demi-Quartier, near Megève, eight minutes by car from the village. All six bedrooms have their own bathroom, and the wellness area has a pool, a sauna, a hot tub and a gym. There is also a private cinema room.",
         "photos": [
@@ -1119,6 +1190,12 @@
           "Sauna",
           "Hot tub",
           "Gym"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
         ],
         "card": "In a picturesque street in the very centre of the village.",
         "about": "Chalet Ariana stands in a picturesque street in the very centre of Megève. Its design mixes modern comfort with old wood for a warm feel. It has an indoor pool with a wave system and an outdoor hot tub.",
@@ -1179,6 +1256,11 @@
           "Hammam",
           "Hot tub"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "In the quiet Clos des Rennes, in the heart of the village, a few metres from the Chamois lifts.",
         "about": "Chalet Des Soeurs is in the peaceful Clos des Rennes, in the heart of Megève, close to restaurants and shops, with the Chamois ski lifts a few metres away. A mix of modern and rustic, it has a wellness area, a pool, a sauna, a hammam and an outdoor hot tub.",
         "photos": [
@@ -1237,6 +1319,9 @@
           "Gym",
           "Ski room"
         ],
+        "features": [
+          "gym"
+        ],
         "card": "Large bay windows onto the mountains and the village, eight minutes' walk from the centre.",
         "about": "Chalet Etoile du Nord combines Alpine charm and modernity, eight minutes' walk from the village centre, with large bay windows looking out over the mountains and the village. All four bedrooms are en suite. It has a TV room, a fireplace in the living room, a ski room, a garage for one car and two outdoor parking spaces.",
         "photos": [
@@ -1294,6 +1379,10 @@
         "highlights": [
           "Sauna",
           "Hot tub"
+        ],
+        "features": [
+          "spa",
+          "hot-tub"
         ],
         "card": "In a quiet neighbourhood near the Calvaire, with views of Mont d'Arbois.",
         "about": "Chalet Hermine is in a peaceful neighbourhood near the Calvaire, less than ten minutes' walk from the village centre, with views of Mont d'Arbois. The six bedrooms are en suite, one of them a children's bunk room. It has a private sauna, an indoor hot tub, covered parking, a ski room and spacious terraces.",
@@ -1355,6 +1444,12 @@
           "Hammam",
           "Hot tub"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "A stone's throw from the village and the Chamois ski lifts, on five levels served by a lift.",
         "about": "Chalet Le Lodge is a contemporary chalet a stone's throw from the village and the Chamois ski lifts, on five levels served by a lift. It has a wine cellar, a kitchen with a cold room and eight en-suite bedrooms, including a dormitory and a staff bedroom. There is also an indoor pool with a hot tub, a sauna, a hammam, a fitness room and a massage room.",
         "photos": [
@@ -1413,6 +1508,7 @@
           "All bedrooms en suite",
           "Close to shops and restaurants"
         ],
+        "features": [],
         "card": "Chic and modern, five minutes' walk from the village centre.",
         "about": "Chalet Penelope is five minutes' walk from the centre of Megève, close to the shops, restaurants and slopes. The living area is bright, with large windows and a view. All four bedrooms are en suite.",
         "photos": [
@@ -1469,6 +1565,11 @@
         "highlights": [
           "Indoor pool",
           "Sauna"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "gym"
         ],
         "card": "Five minutes' walk from the village centre, with the Chamois ski lift within walking distance.",
         "about": "Chalet Whymper is five minutes' walk from the village centre, with the Chamois ski lift and the shops of Megève within walking distance. It is modern and high-tech, in a chic, traditional alpine setting. The wellness area has a pool and a sauna for six.",
@@ -1527,6 +1628,10 @@
           "Hammam",
           "Gym"
         ],
+        "features": [
+          "spa",
+          "gym"
+        ],
         "card": "An apartment in the centre of the village, close to restaurants, shops and the Chamois lifts.",
         "about": "Lodge Elan is an apartment in the centre of Megève, close to restaurants, shops and the Chamois ski lifts. The decoration is refined and intimate, and there is a fireplace for evenings with friends or family.",
         "photos": [
@@ -1583,6 +1688,10 @@
         "highlights": [
           "Hammam in the residence",
           "Gym in the residence"
+        ],
+        "features": [
+          "spa",
+          "gym"
         ],
         "card": "An apartment in the centre with 36 m² of balcony space, a few minutes from the ski lift.",
         "about": "Lodge Manou is an apartment in the centre of Megève, close to bars, restaurants and shops, and a few minutes from the ski lift. It has three bedrooms with double beds, a dormitory for four children, an open kitchen, a lounge with an ethanol fireplace and 36 m² of balcony space. The residence has a hammam and a fitness room.",
@@ -1643,6 +1752,12 @@
           "Hot tub",
           "Cinema room"
         ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "At the top of the Calvaire path at Mont d'Arbois, with views of the valley.",
         "about": "Chalet Sun sits at Mont d'Arbois, at the top of the Calvaire path, with views of the valley; it is private, yet easy to reach from the Mont d'Arbois road. Inside are a lounge with a central bar, a dining room that looks onto a wine cellar and, through an ice gallery, into the mountain, a spa and relaxation area, a hairdresser's salon and a cinema room.",
         "photos": [
@@ -1701,6 +1816,12 @@
           "Sauna",
           "Hot tub",
           "Cinema room"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
         ],
         "card": "At Mont d'Arbois, with a master suite that takes up the whole top floor.",
         "about": "Chalet Cham Lou'Ka is in the Mont d'Arbois area, three minutes by car from the slopes and seven from the village centre. It has an indoor pool, a fitness room and a home cinema, and the six bedrooms include a dormitory for four. The master suite takes up the whole top floor, and a lift serves the other floors.",
@@ -1761,6 +1882,12 @@
           "Hot tub",
           "Cinema room"
         ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "hot-tub"
+        ],
         "card": "At Mont d'Arbois, where modern design meets the traditional alpine chalet.",
         "about": "Chalet des Sens is on the Mont d'Arbois slopes, so you can ski back to the door. It combines modern design with the traditional alpine chalet, and has a games room, a cinema room and a relaxation area with a spa and a pool.",
         "photos": [
@@ -1818,6 +1945,12 @@
           "Pool",
           "Hammam",
           "Gym"
+        ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "gym"
         ],
         "card": "At Mont d'Arbois, with a view of the Rochebrune range.",
         "about": "Chalet Divinity is on the Mont d'Arbois slopes, so you can ski back to the door. The design is contemporary, with a living area set around the fireplace and a view of the Rochebrune range. The wellness area has a pool, a hammam and a gym.",
@@ -1878,6 +2011,11 @@
           "Cinema room",
           "Gym"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "gym"
+        ],
         "card": "Near the Mont d'Arbois golf course, in a green setting with views of Rochebrune.",
         "about": "Chalet Mariva is near the Mont d'Arbois golf course, in a green setting with panoramic views of Rochebrune, five minutes' walk from the ski lifts. The house is equipped with home automation. After skiing, guests can relax in the large hammam or the counter-current pool.",
         "photos": [
@@ -1936,6 +2074,12 @@
           "Sauna",
           "Hammam",
           "Hot tub"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
         ],
         "card": "A quiet chalet at Mont d'Arbois, with mountain views and a spa.",
         "about": "Chalet Olivier is in a quiet part of Mont d'Arbois with mountain views, a few minutes by car from the slopes, the golf course and the village centre. It has a cinema room, a TV room and a gym, and every bedroom has its own bathroom. The spa has a counter-current pool, a hot tub, a sauna and a steam room, and there is an indoor bocce court and a billiards table.",
@@ -1996,6 +2140,10 @@
           "Hot tub",
           "Games room"
         ],
+        "features": [
+          "spa",
+          "hot-tub"
+        ],
         "card": "A calm spot at Le Villaret with mountain views, under five minutes by car from the village.",
         "about": "Chalet Black Lodge is in the calm Villaret area, with mountain views, less than five minutes by car from the centre of Megève. It has a fireplace, a TV room and an outdoor hot tub with a view, as well as a sauna and a hammam. It sleeps up to 12 adults and 4 children.",
         "photos": [
@@ -2053,6 +2201,11 @@
           "Outdoor pool",
           "Hammam",
           "Hot tub"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub"
         ],
         "card": "In a small hamlet near Le Jaillet, set back from the main road.",
         "about": "Chalet Infinity stands in a small hamlet of a few chalets near Le Jaillet, quietly set back from the main road. Completed in 2014, it has indoor and outdoor pools and gets plenty of sun, with views of the surrounding mountains.",
@@ -2115,6 +2268,10 @@
       "Signature suites with a private sauna",
       "81 rooms and suites"
     ],
+    "features": [
+      "pool",
+      "spa"
+    ],
     "lead": "Sacher in the mountains. A resort at 1,200 m on the Seefeld plateau, set in its own 20,000 m² natural park, and part of Sacher Hotels since 2022. Innsbruck is half an hour away.",
     "facts": [
       "81 rooms and suites in six categories, from 30 to 95 m²; the Signature suites have their own sauna",
@@ -2176,6 +2333,10 @@
       "Panorama pool",
       "Mountain hut, 5 min walk",
       "Drive-in reception"
+    ],
+    "features": [
+      "pool",
+      "spa"
     ],
     "lead": "At 1,300 m on the Seefeld high plateau, looking out over the Tyrolean mountains. A large hotel with a spa of more than 5,400 m², its own mountain hut five minutes' walk away, and ski areas from gentle to glacier within easy reach.",
     "facts": [
@@ -2295,6 +2456,12 @@
           "Hammam",
           "Gym"
         ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "gym"
+        ],
         "card": "A fully renovated chalet that leads straight onto the slopes from its ski room, eight minutes' walk from the centre.",
         "about": "Chalet B has been fully renovated and leads straight onto the slopes from its ski room. The living room has a billiard table, a fireplace and large windows onto the mountains, and the spa level has an indoor pool, a sauna, a hammam and a massage room. A lift serves every floor.",
         "photos": [
@@ -2355,6 +2522,12 @@
           "Pool",
           "Cinema room"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
+        ],
         "card": "A chalet on five levels, 220 m from the Front de Neige lift and 150 m from the centre, with a pool and a home cinema.",
         "about": "Chalet Elixir is 220 m from the Front de Neige lift and 150 m from the centre. It has 717 m² on five levels with a lift inside, and six bedrooms with their own bathrooms for ten adults and four children, one of them a children's room with four beds. On the lowest level are a pool, a sauna, a hammam, a hot tub, a gym, a massage room, a home cinema and a wine cellar.",
         "photos": [
@@ -2412,6 +2585,10 @@
           "Massage room",
           "Nordic bath",
           "Games room"
+        ],
+        "features": [
+          "spa",
+          "hot-tub"
         ],
         "card": "A modern wooden chalet close to the slopes, in a quiet setting, with a Nordic bath and a games room.",
         "about": "Chalet Ima is a modern chalet built with a lot of wood, close to the slopes in a quiet setting. It has a Nordic bath, a hammam and a massage room, and a games room with table football and arcade games; two of the bedrooms have bunk beds. The chalet is suitable for children.",
@@ -2471,6 +2648,10 @@
           "Hammam",
           "Massage room"
         ],
+        "features": [
+          "spa",
+          "hot-tub"
+        ],
         "card": "A new chalet on four levels with a lift, near the La Croisette lifts, with wide views of the slopes.",
         "about": "Chalet Bordeaux is a new chalet on four levels with a lift, near the La Croisette lifts, which lead into the whole ski area of the Courchevel valley. Large windows look onto the slopes and the mountains. It has a professional kitchen, a TV lounge with a fireplace, and a wellness area with a hot tub, a hammam and a massage room.",
         "photos": [
@@ -2528,6 +2709,9 @@
         "highlights": [
           "Hammam",
           "Massage room"
+        ],
+        "features": [
+          "spa"
         ],
         "card": "Close to the La Croisette lifts and the centre, with six en-suite double bedrooms and mountain views.",
         "about": "Chalet Barolo is close to the La Croisette lifts, which lead into all of Les 3 Vallées, and to the centre of Courchevel 1850. It has six en-suite double bedrooms, a living room with a fireplace and mountain views, a dining room for twelve and a wellness area with a hammam and a massage room.",
@@ -2587,6 +2771,13 @@
           "Gym in the residence",
           "Sauna",
           "Hot tub"
+        ],
+        "features": [
+          "ski-in",
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
         ],
         "card": "A new penthouse on three levels, on the sixth floor of a residence on the slopes, with its own sauna and hot tub.",
         "about": "A new penthouse on the slopes of Courchevel 1850: on the sixth floor of a residence, spread over three levels. It has a fireplace, balconies, and its own sauna, hot tub and massage room. The residence has an indoor pool, a sauna, a hammam and a room for fitness and yoga.",
@@ -2648,6 +2839,11 @@
           "Gym in the residence",
           "Indoor pool in the residence"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "gym"
+        ],
         "card": "A new apartment with four suites, 50 m from the slopes, in a residence with a 22 m indoor pool.",
         "about": "A new apartment 50 m from the slopes of Les 3 Vallées, near the centre of Courchevel 1850. The living room and most of the bedrooms open onto a private terrace. The residence has a ski room with direct access to the slopes, a 22 m indoor pool, a sauna, a hammam, a fitness and yoga room and a games room.",
         "photos": [
@@ -2704,6 +2900,11 @@
           "Hammam in the residence",
           "Gym in the residence"
         ],
+        "features": [
+          "pool",
+          "spa",
+          "gym"
+        ],
         "card": "Three en-suite bedrooms that open onto a south-west-facing terrace, 100 m from the centre.",
         "about": "Appartement Atmosphère 901 is in Atmosphère 1850, a new residence of 18 apartments and a penthouse, 50 m from the slopes of Les 3 Vallées and 100 m from the centre. Every room opens onto the private terrace, which faces south-west. The residence has an indoor pool, a sauna, a hammam, a fitness room, three massage rooms and a ski shop.",
         "photos": [
@@ -2759,6 +2960,12 @@
           "Hot tub",
           "Hammam",
           "Cinema room"
+        ],
+        "features": [
+          "pool",
+          "spa",
+          "hot-tub",
+          "gym"
         ],
         "card": "A light, Scandinavian-style chalet for families and groups, with a children's room with four beds.",
         "about": "Chalet Pow Pow is decorated in a light, Scandinavian style, 150 m from a ski lift. It has seven en-suite bedrooms, one of them a children's room with four beds, and a living room with a fireplace and large windows. On the lowest level are a pool, a hot tub, a hammam, a gym, a massage room and a games room with billiards and table football, and the chalet has a home cinema.",
@@ -2824,6 +3031,7 @@
       "Steam bath",
       "Heated ski locker"
     ],
+    "features": [],
     "lead": "The rocksresort stands at the valley station of the LAAX ski area, with the gondola on the doorstep. Its apartments, from one to four bedrooms, have a fully equipped kitchen and a bathroom with a steam bath. We arrange the lift passes, ready to collect at the ticket desks in Flims, Laax and Falera.",
     "facts": [
       "248 apartments, directly at the valley station of the LAAX ski area",
@@ -2939,6 +3147,11 @@
     "highlights": [
       "Ski school contact in the lobby",
       "Infinity pool"
+    ],
+    "features": [
+      "pool",
+      "spa",
+      "hot-tub"
     ],
     "lead": "A luxury hotel with Kempinski five-star service in Engelberg, the monastery village at the foot of the Titlis, with the train station 60 m from the door. Set up for families and ski days: the Kempinski Kids Club and a kids' pool, babysitting on request, a contact of the ski school in the lobby, a locker in the ski cellar for every room, and the hotel's ski shuttle to the cable car.",
     "facts": [
@@ -3074,6 +3287,10 @@
       "9-hole golf course",
       "10 min walk to the centre"
     ],
+    "features": [
+      "pool",
+      "spa"
+    ],
     "lead": "A five-star hotel just above Kitzbühel, a ten-minute walk from the centre. In winter the hotel's own shuttle runs to the cable car valley station; in summer a 9-hole golf course starts at the door.",
     "facts": [
       "The Momentum Spa: 3,000 m², with an indoor pool with mountain views and an outdoor pool heated all year",
@@ -3105,6 +3322,9 @@
       "Ski school in the lobby",
       "Activity Team for outings",
       "Cross-country trails, 5 min drive"
+    ],
+    "features": [
+      "pool"
     ],
     "lead": "A thousand metres up, looking out over the Berchtesgaden Alps. A hotel for families who want more from winter than downhill skiing: on the days off the slopes, the hotel's Activity Team arranges the outings.",
     "facts": [
@@ -3154,6 +3374,10 @@
       "The Munich Eras",
       "Presidential suites",
       "Rooftop sauna"
+    ],
+    "features": [
+      "pool",
+      "spa"
     ],
     "lead": "Munich's grand hotel since 1858, on Maximilianstraße. The natural first or last night of an alpine week: arrive, settle in, and let the city set the tone before the mountains.",
     "facts": [
@@ -3223,6 +3447,10 @@
       "Hot tub and sauna",
       "Ski room",
       "Kitchen"
+    ],
+    "features": [
+      "spa",
+      "hot-tub"
     ],
     "lead": "Apartments for four guests in the Atenas building, near the slopes of Las Leñas. For the ski season, from June to September.",
     "facts": [

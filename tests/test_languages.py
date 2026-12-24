@@ -188,8 +188,7 @@ with sync_playwright() as pw:
         check(len(cards) > 30 and all(c.startswith(f'/{lang}/stay/') for c in cards), f'/{lang}/stay/: {len(cards)} stays, each leading to its page in {lang}')
         count = pg.inner_text('[data-filter-count]').strip()
         check(not count.endswith(' stays'), f'/{lang}/stay/: the count in {lang} ({count})')
-        pg.select_option('#f-place', 'megeve')
-        pg.click('[data-filter-type="hotel"]')  # Megève has chalets and apartments, no hotel
+        pg.goto(f'{BASE}/{lang}/stay/?place=megeve&type=hotel')  # Megève has chalets and apartments, no hotel
         href = pg.get_attribute('[data-filter-empty] a', 'href')
         check(pg.is_visible('[data-filter-empty]') and href == f'/{lang}/enquire/?destination=megeve&type=hotel',
               f'/{lang}/stay/: "nothing matches" leads to the enquiry in {lang}, filled in ({href})')

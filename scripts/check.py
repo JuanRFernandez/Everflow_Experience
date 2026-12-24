@@ -16,7 +16,9 @@ and in CI on every pull request.
  5. Images: at most 950 KB, no EXIF or XMP metadata; every photo of a partner, on its own page or given
     for a destination, sits in a <figure> whose caption is one of the partner's credit lines ("© Owner",
     or "Photo courtesy of the owner"; for a destination's photo, the credit content/destinations.json
-    names); every credit is in the Impressum.
+    names); every credit is in the Impressum. Destination photos shown as a set without a caption each
+    (the filter Where) share one line "Photos: …" (data-credits), which must hold the credit of every one
+    of them that has a credit; a photo of a stay never goes without its own caption.
  6. Words: no price anywhere; no book/booking, reserve/reservation, pay/paid/payment/payable,
     commission or "racers" outside the legal pages (in the text, in alt/title/aria-label/placeholder/
     description attributes, in the schema.org data and in the script's texts; in every language in the
@@ -202,9 +204,15 @@ class Page(html.parser.HTMLParser):
         self.stack, self.errors, self.ids, self.labels, self.controls = [], [], set(), set(), []
         self.h1 = self.main = 0
         self.inline, self.imgs, self.figure, self.loose = [], [], [], []
+        self.credits, self.credit_depth = '', 0  # the text of a line "Photos: …" (data-credits), for photos without a caption
 
     def handle_starttag(self, tag, attrs):
         d = dict(attrs)
+        if self.credit_depth and tag not in self.VOID:
+            self.credit_depth += 1
+        elif 'data-credits' in d and tag not in self.VOID:
+            self.credit_depth = 1
+            self.credits += ' '
         if 'id' in d:
             self.ids.add(d['id'])
         if tag == 'h1':
@@ -234,6 +242,8 @@ class Page(html.parser.HTMLParser):
                     self.figure[-1]['stay'] = src
                 else:
                     self.loose.append(src)
+            elif SIZE.sub('', src) in DEST_CREDIT and not self.figure:  # a destination's photo without its caption
+                self.loose.append(src)
         if tag == 'figcaption' and self.figure:
             self.figure[-1]['in_caption'] = True
         if tag not in self.VOID:
@@ -242,8 +252,12 @@ class Page(html.parser.HTMLParser):
     def handle_data(self, data):
         if self.figure and self.figure[-1].get('in_caption'):
             self.figure[-1]['caption'] += data
+        if self.credit_depth:
+            self.credits += data
 
     def handle_endtag(self, tag):
+        if self.credit_depth:
+            self.credit_depth -= 1
         if tag == 'figcaption' and self.figure:
             self.figure[-1]['in_caption'] = False
         if tag == 'figure' and self.figure:
@@ -320,6 +334,12 @@ for place in build.PLACES:
         if im.get('partner'):
             GIVEN['/' + im['src']] = (im['partner'], build.credit_text(im['credit']))
             credits.setdefault(im['partner'], set()).add(build.credit_text(im['credit']))
+DEST_CREDIT = {}  # every destination photo: its base path -> the credit it shows ("© Author · CC BY 2.5"; '' when it has none)
+for place in build.PLACES:
+    for im in [place.get('image') or {}] + place.get('gallery', []):
+        if im.get('src'):
+            DEST_CREDIT['/' + im['src']] = (build.credit_text(im['credit']) + (f' · {im["license"]}' if im.get('license') else '')
+                                            if im.get('credit') else '')
 
 # ---------------------------------------------------------------- 2-6. every page
 parsed = {}
@@ -360,8 +380,19 @@ for page in PAGES:
         for attr in ('alt', 'width', 'height'):
             if attr not in d:
                 failures.append(f'{page}: <img src="{d.get("src")}"> has no {attr}')
+    shared = ' '.join(p.credits.split())  # the line "Photos: …" of photos shown without a caption each
     for src in p.loose:
-        failures.append(f'{page}: photo {src} is shown without a <figure> and its credit')
+        base = SIZE.sub('', src)
+        if base.startswith('/assets/img/stays/'):  # a stay's photo: always in its figure, with its own credit under it
+            failures.append(f'{page}: photo {src} is shown without a <figure> and its credit')
+        elif base not in GIVEN and not DEST_CREDIT.get(base):
+            continue  # our own photo of a place: no credit to show
+        elif shared and (GIVEN[base][1] if base in GIVEN else DEST_CREDIT[base]) in shared:
+            continue
+        else:
+            want = GIVEN[base][1] if base in GIVEN else DEST_CREDIT.get(base)
+            failures.append(f'{page}: photo {src} is shown without a <figure>, and no line "Photos: …" (data-credits) on the page '
+                            f'credits it "{want}"')
     for fig in p.stay_figures:
         caption = fig['caption'].strip()
         given = GIVEN.get(SIZE.sub('', fig['stay']))
