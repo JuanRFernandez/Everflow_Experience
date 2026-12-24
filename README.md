@@ -20,7 +20,7 @@ the sources, `_site/` is the build.
 │   ├── partners.json          # hotels, chalets, apartments: texts, key facts, photos, credit line, place
 │   ├── experiences.json       # the eight experiences
 │   ├── guides.json            # the guides: sections, places and hotels they name
-│   ├── team.json              # the team
+│   ├── team.json              # who hosts: the first entry is the host the home page shows
 │   ├── i18n/es.json, pt.json, de.json  # Spanish, Portuguese, German: each English text → its translation
 │   └── legal/                 # Impressum and Datenschutz texts (German / English)
 ├── assets/
@@ -158,8 +158,10 @@ gives the e-mail address and WhatsApp instead of the send buttons.
 
 A guest's words go into `content/pages.json` under `testimonials` (the quote verbatim, first name,
 country, trip and season), only with the guest's written consent, which stays in Drive; the home
-page and the enquiry page show them once the list has entries. A team member in `content/team.json`
-may have no `photo` yet: the page then shows the name and role alone.
+page and the enquiry page show them once the list has entries. `content/team.json` holds the host, who
+stands on the home page and on /about/; a further entry would follow on /about/, and one without a
+`photo` shows its name and role alone. The texts say "we", never "our team" or "our coaches"
+(`scripts/check.py` fails on them, in every language).
 
 A guide (`content/guides.json`) is running text plus cards of the places and the hotels and
 chalets it names; the destination pages it lists under `related` link to it. A guide states what

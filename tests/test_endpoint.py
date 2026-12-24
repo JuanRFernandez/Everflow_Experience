@@ -215,10 +215,10 @@ for path, text in out.items():
     with open(full, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
 
-for lang, send, wa, lead in (('', 'Send enquiry', 'Continue on WhatsApp', 'The form sends your enquiry straight to our team'),
-                             ('es/', 'Enviar consulta', 'Continuar en WhatsApp', 'El formulario envía tu consulta directamente a nuestro equipo'),
-                             ('pt/', 'Enviar consulta', 'Continuar no WhatsApp', 'O formulário envia sua consulta diretamente para a nossa equipe'),
-                             ('de/', 'Anfrage senden', 'Weiter auf WhatsApp', 'Das Formular sendet Ihre Anfrage direkt an unser Team')):
+for lang, send, wa, lead in (('', 'Send enquiry', 'Continue on WhatsApp', 'The form sends your enquiry straight to us'),
+                             ('es/', 'Enviar consulta', 'Continuar en WhatsApp', 'El formulario nos envía tu consulta directamente'),
+                             ('pt/', 'Enviar consulta', 'Continuar no WhatsApp', 'O formulário nos envia sua consulta diretamente'),
+                             ('de/', 'Anfrage senden', 'Weiter auf WhatsApp', 'Das Formular sendet Ihre Anfrage direkt an uns')):
     form = out[lang + 'enquire/index.html']
     check(f'data-endpoint="{ENDPOINT}"' in form and f'type="submit">{send}</button>' in form and f'id="send-whatsapp">{wa}</button>' in form
           and lead in html.unescape(form) and 'nothing is stored' not in form

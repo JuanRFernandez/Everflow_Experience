@@ -107,6 +107,17 @@ with sync_playwright() as pw:
         check(pg.get_attribute('html', 'lang') == 'es' and pg.get_attribute('main > div', 'lang') == first,
               f'/es{legal}: the page is Spanish, the legal text says it starts in {first}')
 
+    # ---- the intro and the host, in every language (24.12.2026)
+    for lang, host, said in (('', 'Your host: ', 'English, Spanish, Portuguese and German'), ('es/', 'Tu anfitrión: ', 'español, inglés, portugués y alemán'),
+                             ('pt/', 'Seu anfitrião: ', 'português, espanhol, inglês e alemão'),
+                             ('de/', 'Ihr Gastgeber: ', 'Deutsch, Englisch, Spanisch und Portugiesisch')):
+        pg.goto(f'{BASE}/{lang}')
+        note = pg.inner_text('.hero-note')
+        check(note.startswith(host + 'Juan Rodrigo Fernandez, ') and said in note, f'/{lang}: the hero names the host and the four languages ({note})')
+        check(said.lower() in pg.locator('.faq-item').last.evaluate('e => e.textContent').lower(), f'/{lang}: the FAQ names the same four languages')
+        pg.goto(f'{BASE}/{lang}about/')
+        check(pg.locator('.member').count() == pg.locator('.member img.portrait').count() == 1, f'/{lang}about/: the host alone, with his photo')
+
     # ---- German
     pg.goto(BASE + '/de/')
     check(pg.get_attribute('html', 'lang') == 'de', 'the German home is lang="de"')

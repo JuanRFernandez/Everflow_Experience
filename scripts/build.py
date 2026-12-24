@@ -863,7 +863,8 @@ def guide_card(g, level=3, sizes=CARD_SIZES):
 
 
 def portrait(m, sizes):
-    """A team member's photo; nothing, no placeholder, for a member who has none yet (name and role stand alone)."""
+    """The photo of the host, or of another entry of content/team.json; nothing, no placeholder, for one who has none yet
+    (name and role stand alone)."""
     return img(m['photo'], m['name'], sizes, cls='portrait') if m.get('photo') else ''
 
 
@@ -1027,7 +1028,7 @@ def home():
     {eyebrow(tr(h["eyebrow"]))}
     <h1>{e(tr(h["h1"]))}</h1>
     <p class="lead">{e(tr(h["lead"]))}</p>
-    <p class="hero-note">{e(tr(h["hero_note"]))}</p>
+    <p class="hero-note">{e(tr(h["hero_note"]))} <span>{e(tr(h["hero_languages"]))}</span></p>
     <div class="actions">
       <a class="button button--light" href="{localized("/enquire/")}">{ui("Plan a trip")}</a>
       <a class="button button--ghost-light" href="{localized("/destinations/")}">{ui("Explore destinations")}</a>
@@ -1068,7 +1069,7 @@ def home():
   <div class="wrap{" split" if juan_photo else ""}">
     {juan_photo}
     <div>
-      {section_head(tr(h["team_eyebrow"]), tr(h["team_h2"]), tr(h["team_lead"]), more=(localized("/about/"), ui("Our story and team")))}
+      {section_head(tr(h["team_eyebrow"]), tr(h["team_h2"]), tr(h["team_lead"]), more=(localized("/about/"), ui("Our story")))}
     </div>
   </div>
 </section>
@@ -1224,7 +1225,7 @@ def llms_txt():
              f'> {SITE["description"]} {EXPERIENCE["ski-coaching"]["text"].split(". ", 1)[1]}', '',
              f'Every page is in English ({url}/), Spanish ({url}/es/), Portuguese ({url}/pt/) and German ({url}/de/), '
              f'the hotels, chalets and apartments included; the legal pages are in German and English. '
-             f'{h["hero_note"]} Enquiries: {url}/enquire/ or {SITE["email"]}; WhatsApp {SITE["whatsapp"][0]["label"]}.', '',
+             f'{h["hero_note"]} {h["hero_languages"]} Enquiries: {url}/enquire/ or {SITE["email"]}; WhatsApp {SITE["whatsapp"][0]["label"]}.', '',
              f'## {ag["h2"]}', '', ag['prices'], '', ag['how_direct'] if endpoint() else ag['how'], '',
              f'- The form: {url}/enquire/ (and {url}/es/enquire/, {url}/pt/enquire/, {url}/de/enquire/: the same keys work in each).',
              f'- [The catalog]({url}/api/catalog.json) (JSON) lists every destination, stay, house, type of stay and activity with '
@@ -1258,7 +1259,7 @@ def llms_txt():
     lines += [f'- [{g["name"]}]({url}/guides/{g["slug"]}/): {g["card"]}' for g in GUIDES]
     lines += ['', '## Good to know', '']
     lines += [f'- {q} {LINK.sub(lambda m: m.group(1), ans)}' for q, ans in PAGES['faq']['items']]
-    lines += ['', '## About', '', f'- [About {SITE["name"]} and the team]({url}/about/)',
+    lines += ['', '## About', '', f'- [About {SITE["name"]} and your host]({url}/about/)',
               f'- IATA TIDS code {SITE["tids"]} (registered TIDS sales intermediary).', '']
     return '\n'.join(lines)
 
@@ -1857,6 +1858,10 @@ def about_page():
   {portrait(m, "160px")}
   <div><h3>{e(m["name"])}</h3><p class="member-role">{e(tr(m["role"]))}</p>{"".join(f"<p>{t(tr(b))}</p>" for b in m["bio"])}</div>
 </article>''')
+    others = f'''
+    <div class="members">
+{chr(10).join(members)}
+    </div>''' if members else ''  # the host stands alone while content/team.json has one entry
     body = f'''{page_head(tr(ab["eyebrow"]), tr(ab["h1"]))}
 <section class="section section--tight" id="story">
   <div class="wrap narrow prose">{story}</div>
@@ -1867,10 +1872,7 @@ def about_page():
     <article class="member member--lead{"" if juan.get("photo") else " member--text"}">
       {portrait(juan, "(min-width: 48rem) 30vw, 70vw")}
       <div><h3>{e(juan["name"])}</h3><p class="member-role">{e(tr(juan["role"]))}</p>{"".join(f"<p>{t(tr(b))}</p>" for b in juan["bio"])}</div>
-    </article>
-    <div class="members">
-{chr(10).join(members)}
-    </div>
+    </article>{others}
   </div>
 </section>
 <section class="section" id="credentials">
