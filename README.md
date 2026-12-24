@@ -65,17 +65,18 @@ the sources, `_site/` is the build.
    (Links start with `/`, so opening the files directly does not work.)
 6. For a change a visitor can see: `python tests/run.py` (Chrome; with `BROWSER_CHANNEL` set to
    nothing it uses the bundled Chromium, as in CI). `tests/test_enquiry.py` covers the enquiry form
-   (its choices, the link in and out, every enquiry link of the site, the checks, the message in four
-   languages, time zones, no script), `test_guides.py` the guides in three languages, `test_stay.py`
-   "Where to stay" (the order, the filters and their address, the phone's sheet, "Show more
-   stays"), `test_review.py` menu, galleries, map and the form's messages, `test_lenas.py`
-   Las Leñas, `test_agents.py` what an AI agent reads (llms.txt, the catalog, the schema.org data of
-   the stay pages) and the way it takes, from the catalog to a filled-in form, `test_shortlist.py` the
-   visitor's list ("Add to my enquiry": the buttons, the header count, the form filled in from the
-   list and back, six stays at most, the 30 days, what the browser stores, the notice, the phone's
-   menu, a touch screen), `test_endpoint.py` the form sending straight to the Worker, which Node runs
-   locally for it with a stand-in for the enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or
-   later on the path); every page suite ends with a sideways-scroll check at 320 to 1440 px.
+   (its choices, the link in and out, every enquiry link of the site, the checks, the message in
+   four languages, time zones, no script, the six questions and "Your trip so far"),
+   `test_guides.py` the guides in three languages, `test_stay.py` "Where to stay" (the order, the
+   filters and their address, the phone's sheet, "Show more stays"), `test_review.py` menu,
+   galleries, map and the form's messages, `test_lenas.py` Las Leñas, `test_agents.py` what an AI
+   agent reads (llms.txt, the catalog, the schema.org data of the stay pages) and the way it takes,
+   from the catalog to a filled-in form, `test_shortlist.py` the visitor's list ("Add to my
+   enquiry": the buttons, the header count, the form filled in from the list and back, six stays at
+   most, the 30 days, what the browser stores, the notice, the phone's menu, a touch screen),
+   `test_endpoint.py` the form sending straight to the Worker, which Node runs locally for it with a
+   stand-in for the enquiry spreadsheet (`tests/worker_host.mjs`; Node 20 or later on the path);
+   every page suite ends with a sideways-scroll check at 320 to 1440 px.
 7. A pull request to `master`. The site is deployed from the merge within a few minutes.
 
 A new photo: `uv run --with pillow python scripts/photos.py site <original> assets/img/<folder>/<name>`.
@@ -89,9 +90,10 @@ A destination's photo is freely licensed (`credit`, `license`, `source_url`, `li
 `content/destinations.json`) or given by a partner whose register line allows photos: then it is
 made with `photos.py site <original> assets/img/destinations/<name> --partner <slug>` (which asks the
 register), names the partner (`"partner": "<slug>"`) and carries the partner's `credit`, with no licence.
-A destination's photo also gets a 400 px file for the filter Where on "Where to stay": `site` and
-`rebuild` write it, `photos.py small` writes it for the photos already there. Those small photos
-share one credit line under the filters ("Photos: …").
+A destination's photo also gets a 400 px file for the filter Where on "Where to stay" and the
+question "Where to?" of the enquiry form: `site` and `rebuild` write it, `photos.py small` writes it
+for the photos already there. Those small photos share one credit line, under the filters and under
+the question ("Photos: …").
 The wordmark: `uv run --with pillow python scripts/photos.py brand` colours `brand/everflow-wordmark.svg`
 for the header and the footer and cuts the icons from the PNG.
 
@@ -127,12 +129,20 @@ stay shows. Every stay has a button that opens the enquiry with the stay filled 
 
 The enquiry form is built from the same content, as choices a person or an AI agent can read: each
 option is a checkbox whose `name` is the key and whose `value` is the slug in `content/` (for a
-house, its name). The destinations come with "Not sure yet: advise me". A type that the chosen
-destinations lack stays open, marked "on request", under a line on what we work with there. "Where
-to stay" lists the stays of the chosen destinations and types (or all of them, after "Show all"), and
-a chosen collection offers its houses. A destination without a listed stay gets "we'll propose stays
-that fit". Only name and e-mail are required; a reply on WhatsApp makes the phone required when the
-form goes by e-mail. A link fills the form in, with several values per key, comma-separated or repeated:
+house, its name). It asks six numbered questions: Where to?, What kind of stay?, Where to stay, What
+would you like to do?, When and who, Your details. The ten destinations with a stay of ours come as
+photos, in the order of "Where to stay" (`where_places()`), with their credit line; the others
+follow under "More places" in the order of the countries, then "Not sure yet: advise me". The
+message and the address name the destinations in the order of the page. "Your trip so far" repeats
+the choices: beside the questions from 56rem on, where it stays in view while the visitor scrolls;
+on a phone after the questions, before the send buttons. The script fills it, so without the script
+it stays hidden. "Or write to us directly" (e-mail, WhatsApp, Instagram) and "Start with whatever
+you know" follow below the form. A type that the chosen destinations lack stays open, marked "on
+request", under a line on what we work with there. "Where to stay" lists the stays of the chosen
+destinations and types (or all of them, after "Show all"), and a chosen collection offers its
+houses. A destination without a listed stay gets "we'll propose stays that fit". Only name and
+e-mail are required; a reply on WhatsApp makes the phone required when the form goes by e-mail. A
+link fills the form in, with several values per key, comma-separated or repeated:
 
     /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February
 
@@ -235,8 +245,9 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
-  photos a partner gave us. The small destination photos in the filters of "Where to stay" share
-  one line ("Photos: …") that carries each one's credit. `scripts/check.py` fails otherwise.
+  photos a partner gave us. The small destination photos in the filters of "Where to stay" and on
+  the enquiry form share one line ("Photos: …") that carries each one's credit. `scripts/check.py`
+  fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
   e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser.
   Once the Worker in `worker/` is switched on, the form sends the enquiry through it to our enquiry
