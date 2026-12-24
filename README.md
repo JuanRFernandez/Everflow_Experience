@@ -241,7 +241,11 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   30 days without a change (privacy policy 3.2). The enquiry form follows it while it exists and never starts one
   by itself; a stay that is no longer on the site leaves it when the form opens. The enquiry page's history entry
   (history.state) notes which ticks the link brought and which the list did, so a reload or Back keeps them apart;
-  the one of "Where to stay" notes how many stays are shown, so Back returns to the same list.
+  the one of "Where to stay" notes how many stays are shown, so Back returns to the same list. The privacy policy
+  (3.4) describes both, with what each page keeps in its address. `tests/test_stay.py` checks what 3.4 says about
+  "Where to stay", and that the page, opened with all four filters, keeps only their keys in its address, only the
+  number shown in its history entry (also after "Show more stays") and nothing of its own in the browser's storage;
+  a new filter or a new key in the history entry needs its own words in 3.4.
 - **Partner photos carry their owner's credit.** Every photo of a hotel or chalet sits in a
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
