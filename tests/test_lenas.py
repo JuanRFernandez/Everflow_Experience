@@ -111,7 +111,7 @@ with sync_playwright() as pw:
     vis = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => !e.hidden).map(e => e.dataset.place + " " + e.dataset.type)')
     check(vis == ['las-lenas apartment'], f'the filter shows the apartments only ({vis})')
     check(pg.inner_text('[data-filter-count]') == '1 stay', 'the count says 1 stay')
-    places = pg.eval_on_selector_all('#filter-place input[name="place"]', 'els => els.map(e => e.value)')
+    places = pg.eval_on_selector_all('#filter-place .place-pick input', 'els => els.map(e => e.value)')
     check(places[-1] == 'las-lenas' and pg.is_checked('#fp-las-lenas'), f'Las Leñas is the last destination of Where, after the Alps, and chosen ({places})')
     href = pg.get_attribute('#stay-grid > .card:not([hidden]) .card-enquire', 'href')
     check(href == '/enquire/?destination=las-lenas&stay=apartments-las-lenas&type=apartment', f'the card button ({href})')

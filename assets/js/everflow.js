@@ -21,7 +21,7 @@
   }
 
   /* ---------- a destination's photo (the filter Where, the enquiry's "Where to?"): its checkbox sits in a corner, so
-     when the keyboard brings the focus there, the whole photo comes into view, also in a row that slides ---------- */
+     when the keyboard brings the focus there, the whole photo comes into view ---------- */
   document.addEventListener('focusin', function (ev) {
     var box = ev.target;
     if (!box.matches || !box.matches('.place-pick input')) return;
@@ -264,6 +264,80 @@
     showList();
   }
 
+  /* what a button opens below the fold comes into view, `from` (the button, or the first of its row) no higher than
+     under the header, or than the top of the sheet of filters */
+  function reveal(from, opened) {
+    var sheet = from.closest('.filter-sheet-body'), header = $('.site-header');
+    var frame = sheet ? sheet.getBoundingClientRect() : null;
+    var top = frame ? frame.top : header ? Math.max(header.getBoundingClientRect().bottom, 0) : 0;
+    var over = opened.getBoundingClientRect().bottom - (frame ? frame.bottom : window.innerHeight) + 16;
+    var by = Math.min(over, from.getBoundingClientRect().top - top - 8);
+    if (by > 0) (sheet || window).scrollBy({ top: by, behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
+
+  /* ---------- the country first (the enquiry's "Where to?", the filter Where): a button per country opens the photos of
+     its places, one country at a time. What counts are the boxes ticked, in whichever country; while none is, the open
+     country counts as a whole, as its box "Anywhere in Austria" does. So a country is chosen with one touch, and a look
+     at another one adds nothing to a choice already made. ---------- */
+  function byCountry(root, onOpen) {
+    var tabs = $$('[data-country-tab]', root);
+    function panelOf(tab) { return document.getElementById(tab.getAttribute('aria-controls')); }
+    function boxesOf(tab) { return $$('input', panelOf(tab)); }
+    function wholeOf(tab) { return $('input[data-places]', panelOf(tab)); }
+    function ticked(tab) { return boxesOf(tab).filter(function (b) { return b.checked; }); }
+    function current() { return tabs.filter(function (t) { return t.getAttribute('aria-expanded') === 'true'; })[0]; }
+    function open(tab) {  // none: the open one closes
+      tabs.forEach(function (t) {
+        t.setAttribute('aria-expanded', t === tab ? 'true' : 'false');
+        panelOf(t).hidden = t !== tab;
+      });
+    }
+    function count() {  // each button says what is chosen in its country, else what the country holds
+      tabs.forEach(function (t) {
+        var n = ticked(t).length, held = $('[data-held]', t);
+        t.classList.toggle('has-choice', n > 0);
+        held.textContent = n ? held.getAttribute(n === 1 ? 'data-one' : 'data-many').split('{n}').join(n) : held.getAttribute('data-held');
+      });
+    }
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () {
+        open(current() === t ? null : t);
+        var bar = t.closest('.filter-bar');  // there the filter's whole panel, with its "Done", comes into view
+        if (current()) reveal(bar || tabs[0], bar ? t.closest('.filter-panel') : panelOf(t));
+        onOpen();
+      });
+      t.addEventListener('keydown', function (ev) {  // the arrows go along the row, past the photos of the open country
+        var step = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+        if (!step || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;  // Alt and the left arrow: the browser's Back
+        ev.preventDefault();
+        tabs[(i + step + tabs.length) % tabs.length].focus();
+      });
+      var whole = wholeOf(t);
+      boxesOf(t).forEach(function (b) {  // the whole country, or some of its places: the box ticked last decides
+        b.addEventListener('change', function () {
+          if (b.checked) ticked(t).forEach(function (x) { if (x !== b && (x === whole || b === whole)) x.checked = false; });
+          count();
+        });
+      });
+    });
+    return {
+      count: count,
+      close: function () { open(null); },
+      show: function (box) { open(tabs.filter(function (t) { return panelOf(t).contains(box); })[0]); },
+      showChosen: function () {  // a link, the list or the browser ticked boxes: the first one's country opens
+        if (!current()) open(tabs.filter(function (t) { return ticked(t).length; })[0]);
+        count();
+      },
+      chosen: function () {
+        var all = tabs.reduce(function (out, t) { return out.concat(ticked(t)); }, []);
+        return all.length || !current() ? all : [wholeOf(current())];
+      }
+    };
+  }
+  function placesOf(boxes) {  // a place says itself, a whole country its places
+    return boxes.reduce(function (out, b) { return out.concat((b.getAttribute('data-places') || b.value).split(' ')); }, []);
+  }
+
   /* ---------- enquiry: the choices are linked, a link fills the form in (several values each:
      ?destination=zermatt,megeve&type=chalet&house=Chalet%20141&adults=2&date_from=2027-02-06; the contact after #,
      which never reaches a server), the address keeps the trip, and the message opens in the visitor's own e-mail app
@@ -282,7 +356,8 @@
       return s.split('{email}').join(form.getAttribute('data-email'));
     }
     function boxes(name) { return $$('input[name="' + name + '"]', form); }
-    function chosen(name) { return boxes(name).filter(function (b) { return b.checked; }); }
+    function ticked(list) { return list.filter(function (b) { return b.checked; }); }
+    function chosen(name) { return name === 'destination' ? countries.chosen() : ticked(boxes(name)); }
     function values(name) { return chosen(name).map(function (b) { return b.value; }); }
     function kindsOf(el) { return (el.getAttribute('data-types') || '').split(' ').filter(Boolean); }
     function meets(a, b) { return a.some(function (x) { return b.indexOf(x) >= 0; }); }
@@ -290,6 +365,7 @@
     function labelOf(input) { return form.querySelector('label[for="' + input.id + '"]'); }
     function nameOf(input) {  // the visible name of a choice or a field, without its "on request" mark and its "*"
       if (input.tagName === 'FIELDSET') return $('legend', input).textContent.trim();  // a group: its legend
+      if (input.getAttribute('data-name')) return input.getAttribute('data-name');  // a place, or "Anywhere in Austria": Austria
       var label = labelOf(input);
       if (!label) return input.value;
       var copy = label.cloneNode(true);
@@ -311,6 +387,7 @@
     var from = form.elements.date_from, to = form.elements.date_to;
     var children = form.elements.children, agesField = form.elements.ages.closest('.field');
     var expanded = false;  // the visitor asked to see every stay before choosing a destination or a type
+    var countries = byCountry($('[data-by-country]', form), function () { status.textContent = refresh(true); tripCard(); write(); });
     function houseList(stay) { var t = toggleOf(stay); return t && document.getElementById(t.getAttribute('aria-controls')); }
     function toggleOf(stay) { return form.querySelector('.house-toggle[aria-controls="houses-' + stay.value + '"]'); }
     function stayOf(house) { return stays.filter(function (s) { return s.value === house.getAttribute('data-stay'); })[0]; }
@@ -318,7 +395,7 @@
     /* Where to stay follows the destinations and types; it is filtered again only when one of those changes, so a
        stay the visitor has just unticked stays where it is (and keeps the focus) until then. */
     function refresh(refilter) {
-      var places = values('destination'), ks = values('type'), picked = chosen('stay');
+      var asked = chosen('destination'), places = placesOf(asked), ks = values('type'), picked = chosen('stay');
       // the list closes only on a new filter: unticking the last stay leaves it, and the focus, where they are
       var open = expanded || places.length || ks.length || picked.length || (!refilter && !stayList.hidden);
       stayList.hidden = !open;
@@ -344,7 +421,7 @@
         houseList(s).hidden = t.hidden || t.getAttribute('aria-expanded') !== 'true';
       });
       // the types: one that the chosen destinations (and the chosen stays) lack stays open, marked "on request"
-      var withStays = chosen('destination').filter(function (d) { return kindsOf(d).length; });
+      var withStays = asked.filter(function (d) { return kindsOf(d).length; });
       var reach = [];
       withStays.concat(picked).forEach(function (x) { kindsOf(x).forEach(function (k) { if (reach.indexOf(k) < 0) reach.push(k); }); });
       kinds.forEach(function (k) { $('.on-request', labelOf(k)).hidden = !withStays.length || reach.indexOf(k.value) >= 0; });
@@ -354,7 +431,7 @@
       offerLines.hidden = !offers.length;
       // the notes under Where to stay: a destination without a listed stay, and choices that no listed stay fits
       var notes = [];
-      var bare = chosen('destination').filter(function (d) { return !kindsOf(d).length; }).map(nameOf);
+      var bare = asked.filter(function (d) { return !kindsOf(d).length; }).map(nameOf);
       if (bare.length) notes.push(say('none_here', { places: list(bare) }));
       if (withStays.length && !fitting.length) notes.push(say('nothing'));
       stayNote.textContent = '';
@@ -446,7 +523,8 @@
         if (!s.checked) {  // a stay new here brings its destination
           s.checked = true;
           changed = true;
-          dests.forEach(function (d) { if (d.value === s.getAttribute('data-place')) d.checked = true; });
+          var place = s.getAttribute('data-place');
+          if (placesOf(ticked(dests)).indexOf(place) < 0) dests.forEach(function (d) { if (d.value === place) d.checked = true; });
         }
         if (k.house && !b.checked) {
           b.checked = true;
@@ -509,6 +587,7 @@
         });
       }
       if (places) dests.forEach(function (d) { d.checked = places.indexOf(d.value) >= 0; });
+      countries.showChosen();
       /* what the link brought and the form no longer shows is no longer the link's, in the history entry too: a stay
          ticked again while the enquiry was on its way, taken without room in a full list, was not sent */
       linked = linked.filter(function (k) { var b = boxOf(k); return b && b.checked; });
@@ -657,6 +736,7 @@
     [from, to].forEach(function (d) { d.addEventListener('change', function () { limits(); write(); }); d.addEventListener('focus', limits); });
     ['adults', 'children', 'rooms'].forEach(function (k) { form.elements[k].addEventListener('input', write); });
     children.addEventListener('input', ages);
+    countries.showChosen();
     refresh(true);
     ages();
     phoneNeeded();
@@ -666,9 +746,9 @@
     if (location.search || applied.length) write();  // a value the page does not know, or free text, leaves the address
     function follow() {  // the form follows the list, and says so: a change event on the form itself, which does not bubble
       if (sentHere) { showList(); return; }  // a form sent shows what was sent
-      if (syncList()) { refresh(true); write(); form.dispatchEvent(new Event('change')); }
+      if (syncList()) { countries.showChosen(); refresh(true); write(); form.dispatchEvent(new Event('change')); }
     }
-    window.addEventListener('pageshow', function () { follow(); gone = []; });  // Back: the page as it was, or the form restored
+    window.addEventListener('pageshow', function () { follow(); gone = []; countries.count(); });  // Back: the page as it was, or the form restored
     window.addEventListener('storage', function (ev) { if (ev.key === LIST_KEY || ev.key === null) follow(); });  // another tab
 
     /* the stays chosen, as [stay, house or null]: a collection's chosen houses one by one; a ticked house counts even
@@ -759,8 +839,9 @@
       var bad = checked.filter(function (id) { return problems[id]; });
       if (!bad.length) return true;
       status.textContent = say('fix', { fields: list(bad.map(function (id) { return nameOf($('#' + id)); })) });
-      var first = $('#' + bad[0]);
-      (first.tagName === 'FIELDSET' ? $('input:checked', first) || first : first).focus();  // a group: its first ticked box
+      var first = $('#' + bad[0]), box = first.tagName === 'FIELDSET' && $('input:checked', first);  // a group: its first ticked box
+      if (box && box.name === 'destination') countries.show(box);
+      (box || first).focus();
       return false;
     }
     checked.forEach(function (id) {
@@ -1108,7 +1189,8 @@
     var narrow = window.matchMedia('(max-width: 63.99rem)');
     var KEYS = ['place', 'type', 'with'];
     function inputs(key) { return $$('input[name="' + key + '"]', box); }
-    function chosen(key) { return inputs(key).filter(function (i) { return i.checked; }); }
+    var countries = byCountry($('[data-by-country]', box), function () { changed(); });
+    function chosen(key) { return key === 'place' ? countries.chosen() : inputs(key).filter(function (i) { return i.checked; }); }
     function values(key) { return chosen(key).map(function (i) { return i.value; }); }
     function wanted() { var n = parseInt(guests.value, 10); return n >= 1 ? Math.min(n, MAX) : 0; }
     function say(el, n, attr) { return el.getAttribute((attr || 'data-') + (n === 1 ? 'one' : 'many')).split('{n}').join(n); }
@@ -1127,6 +1209,7 @@
       var want = many(k).concat(k === 'type' && legacy ? [legacy] : []);
       inputs(k).forEach(function (i) { i.checked = want.indexOf(i.value) >= 0; });
     });
+    countries.showChosen();
     var asked = parseInt(params.get('guests'), 10);
     guests.value = asked >= 1 && asked <= MAX ? String(asked) : '';
     var shown = STEP;
@@ -1134,7 +1217,7 @@
     if (state && typeof state.shown === 'number' && state.shown > STEP && state.shown <= cards.length + STEP) shown = state.shown;
 
     function fits(card) {
-      var places = values('place'), kinds = values('type'), musts = values('with'), n = wanted();
+      var places = placesOf(chosen('place')), kinds = values('type'), musts = values('with'), n = wanted();
       var types = (card.getAttribute('data-type') || '').split(' ');
       var has = (card.getAttribute('data-features') || '').split(' ');
       var takes = parseInt(card.getAttribute('data-guests'), 10);
@@ -1146,7 +1229,10 @@
     function picked() {  // every choice, in the order of the bar: what its tag says and how to let it go
       var out = [];
       ['place', 'type'].forEach(function (k) {
-        chosen(k).forEach(function (i) { out.push({ text: i.getAttribute('data-name'), drop: function () { i.checked = false; } }); });
+        chosen(k).forEach(function (i) {
+          // a place let go here is gone: its country, still open, does not take its turn as a whole
+          out.push({ text: i.getAttribute('data-name'), drop: function () { i.checked = false; if (k === 'place') { countries.close(); countries.count(); } } });
+        });
       });
       if (wanted()) out.push({ text: say(guests, wanted()), drop: function () { guests.value = ''; } });
       chosen('with').forEach(function (i) { out.push({ text: i.getAttribute('data-name'), drop: function () { i.checked = false; } }); });
@@ -1244,13 +1330,6 @@
       panelOf(t).hidden = true;
       if (back) t.focus();
     }
-    function reveal(t) {  // a panel that opens below the fold comes into view, its button no higher than under the header
-      var over = panelOf(t).getBoundingClientRect().bottom - window.innerHeight + 16;
-      if (over <= 0) return;
-      var header = $('.site-header'), top = header ? Math.max(header.getBoundingClientRect().bottom, 0) : 0;
-      var by = Math.min(over, t.getBoundingClientRect().top - top - 8);
-      if (by > 0) window.scrollBy({ top: by, behavior: reduceMotion ? 'auto' : 'smooth' });
-    }
     toggles.forEach(function (t) {
       t.addEventListener('click', function () {
         var was = open();
@@ -1258,7 +1337,7 @@
         if (was === t) return;
         t.setAttribute('aria-expanded', 'true');
         panelOf(t).hidden = false;
-        reveal(t);
+        reveal(t, panelOf(t));
       });
     });
     box.addEventListener('focusout', function (ev) {  // the keyboard leaves an open panel: it closes, and covers nothing
@@ -1331,6 +1410,8 @@
     clears.forEach(function (c) {
       c.addEventListener('click', function () {
         KEYS.forEach(function (k) { inputs(k).forEach(function (i) { i.checked = false; }); });
+        countries.close();
+        countries.count();
         guests.value = '';
         changed();
         if (!sheet.open) count.focus();

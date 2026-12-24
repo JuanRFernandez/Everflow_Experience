@@ -94,6 +94,10 @@ check('Disallow: /api/' not in read('robots.txt'), 'robots.txt leaves /api/ open
 cat = json.loads(read('api/catalog.json'))
 houses = [(s['slug'], h) for s in cat['stays'] for h in s.get('houses', [])]
 check([d['slug'] for d in cat['destinations']] == [p['slug'] for p in build.PLACES], f'catalog: every destination ({len(build.PLACES)}), in the order of content/destinations.json')
+check([c['slug'] for c in cat['countries']] == [c['slug'] for c in build.COUNTRIES] and all(
+    f'id="{c["slug"]}"' in read('destinations/index.html') and c['url'] == f'{build.SITE["url"]}/destinations/#{c["slug"]}' and c['summary']
+    and c['enquire'] == f'{build.SITE["url"]}/enquire/?destination={c["slug"]}' for c in cat['countries']),
+      f'catalog: every country ({len(build.COUNTRIES)}), with its part of the destinations page and its own enquiry link')
 check([s['slug'] for s in cat['stays']] == [p['slug'] for p in build.PARTNERS], f'catalog: every stay ({len(build.PARTNERS)})')
 check([h['name'] for _, h in houses] == [r['name'] for p in build.PARTNERS for r in p.get('residences', [])], f'catalog: every house ({len(houses)})')
 check([x['slug'] for x in cat['interests']] == [x['slug'] for x in build.EXPERIENCES] and [t['slug'] for t in cat['types']] == list(build.STAY_TYPES),
@@ -115,7 +119,7 @@ for lang in ('', 'es/', 'pt/', 'de/'):
     offered = {}
     for m in re.finditer(r'<input type="checkbox" id="[^"]+" name="([^"]+)" value="([^"]*)"', form):
         offered.setdefault(m.group(1), []).append(html.unescape(m.group(2)))
-    check(sorted(offered.get('destination', [])) == sorted(d['slug'] for d in cat['destinations'])
+    check(sorted(offered.get('destination', [])) == sorted(x['slug'] for x in cat['destinations'] + cat['countries'])
           and sorted(offered.get('stay', [])) == sorted(s['slug'] for s in cat['stays'])
           and sorted(offered.get('house', [])) == sorted(h['name'] for _, h in houses)
           and sorted(offered.get('interest', [])) == sorted(x['slug'] for x in cat['interests'])

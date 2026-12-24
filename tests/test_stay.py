@@ -40,6 +40,12 @@ def visible_cards(pg):
     return pg.eval_on_selector_all('#stay-grid > .card', 'els => els.filter(e => !e.hidden).length')
 
 
+def open_country(pg, slug):
+    """The filter Where, the country first: its button opens its places, unless they show already."""
+    if pg.is_hidden(f'#fp-country-{slug}'):
+        pg.click(f'[aria-controls="fp-country-{slug}"]')
+
+
 def until(pg, expression, seconds=3):
     """Wait until the expression holds in the page (wait_for_function evaluates strings, which the site's CSP refuses)."""
     for _ in range(int(seconds * 20)):
@@ -60,6 +66,8 @@ with sync_playwright() as pw:
     partners = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
     stays = [(p, r) for p in partners for r in (p.get('residences') or [None])]
     WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'berchtesgaden', 'munich', 'las-lenas']
+    COUNTRIES = {'austria': ['lech', 'kitzbuehel', 'seefeld'], 'france': ['megeve', 'courchevel'], 'switzerland': ['laax', 'engelberg'],
+                 'germany': ['berchtesgaden', 'munich'], 'argentina': ['las-lenas']}
     pg.goto(BASE + '/stay/')
     total = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.length')
     check(total == len(stays), f'every hotel and every house is a card ({total})')
@@ -68,7 +76,7 @@ with sync_playwright() as pw:
     check(pg.inner_text('[data-filter-count]') == f'{total} stays' and pg.inner_text('.filter-bar [data-filter-show]') == f'Show {total} stays',
           'the count and the button say every stay')
     first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 10).map(e => e.dataset.place)')
-    check(first == WHERE, f'the first ten stays: one in each destination, in the order of Where ({first})')
+    check(first == WHERE, f'the first ten stays: one in each destination, the featured first ({first})')
     order = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.dataset.place)')
     check(order[10:13] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[10:14]})')
     check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 12).map(e => e.querySelector(".card-title").textContent)')[10]
@@ -76,12 +84,52 @@ with sync_playwright() as pw:
 
     # the panels: one open at a time; Escape, a click outside and "Done" close it
     pg.click('[data-filter-toggle="place"]')
-    picks = pg.eval_on_selector_all('#filter-place .place-pick', 'els => els.map(e => [e.querySelector("input").value, !!e.querySelector("img"), e.textContent.trim()])')
-    check([x[0] for x in picks] == WHERE and all(x[1] for x in picks), f'Where: the ten destinations with a stay, each a photo, the featured first ({[x[0] for x in picks]})')
-    credit = pg.inner_text('#filter-place [data-credits]')
-    check(credit.startswith('Photos: Lech am Arlberg © Florian Lindner · CC BY 2.5;') and '© LAAX | Mathias Wittwer' in credit,
-          f'their credits in one line ({credit[:80]})')
     check(pg.get_attribute('[data-filter-toggle="place"]', 'aria-expanded') == 'true', 'its button says it is open')
+    # Where: the country first, then its places
+    tabs = pg.eval_on_selector_all('#filter-place [data-country-tab]', 'els => els.map(e => [e.querySelector(".country-name").textContent, e.querySelector(".country-held").textContent, !!e.querySelector("svg.flag")])')
+    held = {c: sum(p['place'] in places for p, _ in stays) for c, places in COUNTRIES.items()}
+    check([t[0].lower() for t in tabs] == list(COUNTRIES) and [t[1] for t in tabs] == [f'{n} stay' if n == 1 else f'{n} stays' for n in held.values()] and all(t[2] for t in tabs),
+          f'Where: a button per country with stays, with its flag and its number of stays ({tabs})')
+    check(pg.locator('#filter-place .country:visible').count() == 0 and pg.locator('#filter-place .place-pick:visible').count() == 0, 'no country is open at first, no photo shows')
+    grouped = pg.eval_on_selector_all('#filter-place .country', 'els => Object.fromEntries(els.map(f => [f.id.slice(11), [...f.querySelectorAll(".place-pick")].map(e => [e.querySelector("input").value, !!e.querySelector("img")])]))')
+    check({c: [x[0] for x in v] for c, v in grouped.items()} == COUNTRIES and all(x[1] for v in grouped.values() for x in v),
+          f'each country holds its own places with a stay, each a photo ({ {c: [x[0] for x in v] for c, v in grouped.items()} })')
+    open_country(pg, 'austria')
+    check(pg.locator('#filter-place .country:visible').count() == 1 and pg.locator('#filter-place .place-pick:visible').count() == 3
+          and pg.get_attribute('[aria-controls="fp-country-austria"]', 'aria-expanded') == 'true', 'Austria opens its three photos')
+    credit = pg.inner_text('#fp-country-austria [data-credits]')
+    check(credit.startswith('Photos: Lech am Arlberg © Florian Lindner · CC BY 2.5;') and 'LAAX' not in credit, f'with their credits in one line, no other country\'s ({credit[:80]})')
+    check(pg.inner_text('[data-filter-count]') == f'{held["austria"]} stays' and urlparse(pg.url).query == 'place=austria'
+          and pg.inner_text('[data-filter-toggle="place"] [data-filter-value]') == 'Austria', f'and one click on a country shows its stays ({pg.inner_text("[data-filter-count]")})')
+    open_country(pg, 'switzerland')
+    check(pg.locator('#filter-place .country:visible').count() == 1 and '© LAAX | Mathias Wittwer' in pg.inner_text('#fp-country-switzerland [data-credits]')
+          and urlparse(pg.url).query == 'place=switzerland', 'another country takes its place: one open at a time')
+    pg.check('#fp-laax')
+    check(urlparse(pg.url).query == 'place=laax' and pg.inner_text('[aria-controls="fp-country-switzerland"] .country-held') == '1 chosen', 'a place narrows the country, whose button counts it')
+    open_country(pg, 'france')
+    check(urlparse(pg.url).query == 'place=laax', 'a look at France changes nothing once a place is chosen')
+    pg.check('#fp-france')
+    check(urlparse(pg.url).query == 'place=france,laax' and pg.inner_text('[data-filter-count]') == f'{held["france"] + 1} stays'
+          and pg.locator('#stay-grid > .card:not([hidden])').evaluate_all('els => els.every(e => ["megeve", "courchevel", "laax"].includes(e.dataset.place))'),
+          f'"Anywhere in France" adds the whole country ({pg.inner_text("[data-filter-count]")})')
+    tags = pg.eval_on_selector_all('[data-filter-tags] .filter-tag', 'els => els.map(e => e.firstChild.textContent)')
+    check(tags == ['France', 'Laax'], f'a tag for the country and one for the place ({tags})')
+    pg.check('#fp-megeve')
+    check(not pg.is_checked('#fp-france') and urlparse(pg.url).query == 'place=megeve,laax', 'one of its places takes the place of the whole country')
+    pg.uncheck('#fp-megeve')
+    pg.click('#filter-place [data-filter-done]')
+    pg.click('[data-filter-tags] .filter-tag >> nth=0')
+    check(urlparse(pg.url).query == '' and pg.inner_text('[data-filter-toggle="place"] [data-filter-value]') == 'Any destination',
+          'the last place let go by its tag: any destination again, not the country it is in')
+    pg.click('[data-filter-toggle="place"]')
+    open_country(pg, 'germany')
+    pg.click('[aria-controls="fp-country-germany"]')
+    check(pg.is_hidden('#fp-country-germany') and urlparse(pg.url).query == '' and pg.inner_text('[data-filter-count]') == f'{total} stays', 'a second click on a country closes it and lets it go')
+    open_country(pg, 'germany')
+    pg.click('#filter-place [data-filter-done]')
+    pg.click('[data-stay-result] [data-filter-clear]')
+    check(urlparse(pg.url).query == '' and pg.is_hidden('#fp-country-germany'), '"Clear all" lets a country go, too')
+    pg.click('[data-filter-toggle="place"]')
     pg.click('[data-filter-toggle="type"]')
     check(pg.is_hidden('#filter-place') and pg.is_visible('#filter-type'), 'one panel open at a time')
     pg.focus('#ft-hotel')  # the focus inside the panel, so that only the script can bring it back
@@ -97,7 +145,9 @@ with sync_playwright() as pw:
 
     # the control: Lech and Megève, chalet, 10 guests, ski-in/ski-out: six stays. Each click goes to the checkbox itself
     pg.click('[data-filter-toggle="place"]')
+    open_country(pg, 'austria')
     pg.check('#fp-lech')
+    open_country(pg, 'france')
     pg.check('#fp-megeve')
     pg.click('[data-filter-toggle="type"]')
     pg.check('#ft-chalet')
@@ -144,6 +194,12 @@ with sync_playwright() as pw:
     totals = pg.evaluate('''() => { const n = {}; document.querySelectorAll("#stay-grid > .card").forEach(c =>
         (c.dataset.features || "").split(" ").filter(Boolean).forEach(f => { n[f] = (n[f] || 0) + 1; })); return n; }''')
     check(totals == {'ski-in': 8, 'pool': 32, 'spa': 45, 'hot-tub': 24, 'gym': 23}, f'the must-haves of all stays ({totals})')
+
+    # a country in the address: its stays, its button open on it, the language menu keeps it
+    check(fitting('place=austria,megeve') == count(lambda p, x: p['place'] in ('lech', 'kitzbuehel', 'seefeld', 'megeve')), 'a country and a place of another one: the stays of both')
+    pg.click('[data-filter-toggle="place"]')
+    check(pg.is_visible('#fp-country-austria') and pg.is_checked('#fp-austria') and pg.is_checked('#fp-megeve')
+          and pg.get_attribute('.lang-list a >> nth=3', 'href') == '/de/stay/?place=austria,megeve', 'the link opens Austria, "Anywhere in Austria" chosen, and Megève stays chosen')
 
     # old addresses, unknown values, nothing that fits
     check(fitting('type=chalet&place=megeve') == '20 stays', 'an old address (?type=chalet&place=megeve) still works: 20 chalets in Megève')
@@ -200,13 +256,16 @@ with sync_playwright() as pw:
     check(kickers['Chalet Mimi'] == 'Chalet · Oberlech, Austria' and kickers['Chalet Alexandra'] == 'Chalet · Megève, France'
           and kickers['Chalet B'] == 'Chalet · Courchevel 1850, France', f"a house says its place and country ({kickers['Chalet Alexandra']})")
 
-    # keyboard: Tab to Where, Enter opens it, Tab to the first destination, Space chooses it
+    # keyboard: Tab to Where, Enter opens it, Tab to the first country, Enter opens it, Tab to its first place, Space chooses it
     pg.goto(BASE + '/stay/')
     pg.focus('[data-filter-toggle="place"]')
-    pg.keyboard.press('Enter')
-    pg.keyboard.press('Tab')
-    pg.keyboard.press(' ')
-    check(pg.is_checked('#fp-lech') and 'place=lech' in pg.url, 'keyboard: Enter opens Where, Tab and Space choose Lech')
+    for key in ('Enter', 'Tab', 'Enter', 'Tab', ' '):
+        pg.keyboard.press(key)
+    check(pg.is_checked('#fp-lech') and 'place=lech' in pg.url, 'keyboard: Enter opens Where, Tab and Enter open Austria, Tab and Space choose Lech')
+    pg.focus('[aria-controls="fp-country-austria"]')
+    for key in ('ArrowRight', 'Enter', 'Tab', ' '):
+        pg.keyboard.press(key)
+    check(pg.is_checked('#fp-megeve') and 'place=lech,megeve' in pg.url, 'keyboard: the right arrow goes on to France, past the photos of Austria')
     pg.focus('#filter-place [data-filter-done]')
     pg.keyboard.press('Tab')
     check(pg.is_hidden('#filter-place') and pg.get_attribute('[data-filter-toggle="place"]', 'aria-expanded') == 'false',
@@ -254,7 +313,7 @@ with sync_playwright() as pw:
 
     # the credit line keeps every licence on one line
     licences = pg.eval_on_selector_all('#filter-place [data-credits] a.nowrap', 'els => els.map(e => e.textContent)')
-    check('CC BY-SA 4.0' in licences and len(licences) == pg.inner_text('#filter-place [data-credits]').count(' · '),
+    check('CC BY-SA 4.0' in licences and len(licences) == ''.join(pg.locator('#filter-place [data-credits]').all_text_contents()).count(' · '),
           f'the credit line keeps each licence on one line ({len(licences)})')
 
     # laptop screens: a panel that opens below the fold comes into view, with its "Done"
@@ -272,6 +331,13 @@ with sync_playwright() as pw:
             check(done['y'] + done['height'] <= h and top >= header,
                   f'{w}x{h}: {key} opens in view, "Done" on the screen and its button under the header ({round(done["y"] + done["height"])} <= {h})')
             lp.keyboard.press('Escape')
+        lp.evaluate('window.scrollTo(0, 0)')
+        lp.click('[data-filter-toggle="place"]')
+        open_country(lp, 'austria')
+        lp.wait_for_timeout(100)
+        done = lp.locator('#filter-place [data-filter-done]').bounding_box()
+        top = lp.locator('[data-filter-toggle="place"]').bounding_box()['y']
+        check(done['y'] + done['height'] <= h and top >= header, f'{w}x{h}: with the photos of Austria open, too ({round(done["y"] + done["height"])} <= {h})')
         lc.close()
 
     # Spanish and Portuguese: the longest labels fit their boxes
@@ -291,7 +357,7 @@ with sync_playwright() as pw:
         check(room[0] <= room[1], f'{lang}: the guests field shows its whole placeholder ({round(room[0])} <= {round(room[1])} px)')
         sc.close()
 
-    # below 64rem: a "Filters" button opens the same panels in a sheet; photos in two rows that slide
+    # below 64rem: a "Filters" button opens the same panels in a sheet; the countries three to a row, their photos two
     for width in (390, 320):
         phone = browser.new_context(viewport={'width': width, 'height': 800}, is_mobile=True, has_touch=True, device_scale_factor=2)
         pp = phone.new_page()
@@ -300,12 +366,22 @@ with sync_playwright() as pw:
         pp.click('[data-filter-open]')
         check(pp.evaluate('document.querySelector("[data-filter-sheet]").open') and all(pp.is_visible(f'#filter-{k}') for k in ('place', 'type', 'guests', 'with')),
               f'{width} px: the sheet opens with every panel')
-        rows = pp.eval_on_selector_all('#filter-place .place-pick', 'els => new Set(els.map(e => Math.round(e.getBoundingClientRect().top))).size')
-        slides = pp.evaluate('(() => { const g = document.querySelector("#filter-place .place-picks"); return g.scrollWidth > g.clientWidth; })()')
-        check(rows == 2 and slides, f'{width} px: the destinations in two rows that slide ({rows} rows)')
+        ROWS = """els => { const r = {}; els.filter(e => e.offsetParent).forEach(e => { const y = Math.round(e.getBoundingClientRect().top); r[y] = (r[y] || 0) + 1; });
+            return Object.keys(r).sort((a, b) => a - b).map(k => r[k]); }"""
+        rows = pp.eval_on_selector_all('#filter-place [data-country-tab]', ROWS)
+        check(rows == ([3, 2] if width == 390 else [2, 2, 1]), f'{width} px: the countries in rows that fit ({rows})')
+        cut = pp.eval_on_selector_all('#filter-place .country-name, #filter-place .country-held', 'els => els.filter(e => e.getBoundingClientRect().right > e.parentNode.getBoundingClientRect().right - 4).map(e => e.textContent)')
+        check(cut == [], f'{width} px: every name and number fits its button ({cut})')
+        open_country(pp, 'austria')
+        rows = pp.eval_on_selector_all('#filter-place .place-pick', ROWS)
+        check(rows == [1, 2], f'{width} px: Austria\'s three photos, the first across, then two ({rows})')
+        seen = pp.evaluate("""() => { const b = document.querySelector("[data-filter-sheet-body]").getBoundingClientRect();
+            return [document.querySelector("#filter-place [data-country-tab]").getBoundingClientRect().top - b.top, b.bottom - document.querySelector("#fp-country-austria .place-pick").getBoundingClientRect().bottom]; }""")
+        check(min(seen) >= 0, f'{width} px: the countries and the first photo are in view ({seen})')
         check(pp.evaluate('document.documentElement.scrollWidth') <= width and pp.evaluate(
             '(() => { const b = document.querySelector("[data-filter-sheet-body]"); return b.scrollWidth <= b.clientWidth; })()'),
             f'{width} px: nothing wider than the screen, the sheet open')
+        open_country(pp, 'france')
         pp.check('#fp-courchevel')
         foot = pp.locator('.filter-sheet-foot [data-filter-show]')
         check(foot.is_visible() and foot.inner_text() == 'Show 9 stays' and pp.is_visible('.filter-sheet-foot [data-filter-clear]'),
@@ -318,17 +394,16 @@ with sync_playwright() as pw:
         check(not pp.evaluate('document.querySelector("[data-filter-sheet]").open') and pp.is_hidden('#filter-place'), f'{width} px: Escape closes the sheet')
         phone.close()
 
-    # a tablet or a phone held sideways: all ten fit, so the two rows read row by row, the featured first
+    # a tablet or a phone held sideways: the countries in one row, and the photos of the one that is open in another
     tab = browser.new_context(viewport={'width': 800, 'height': 900})
     tp = tab.new_page()
     tp.goto(BASE + '/stay/')
     tp.click('[data-filter-open]')
-    rows = tp.evaluate('''() => { const r = {}; document.querySelectorAll('#filter-place .place-pick').forEach(e => {
-        const y = Math.round(e.getBoundingClientRect().top); (r[y] = r[y] || []).push(e.querySelector('input').value); });
-        return Object.keys(r).sort((a, b) => a - b).map(k => r[k]); }''')
-    check(rows == [WHERE[:5], WHERE[5:]], f'800 px: the sheet shows the ten in two rows, row by row ({rows})')
+    open_country(tp, 'austria')
+    rows = [tp.eval_on_selector_all(q, ROWS) for q in ('#filter-place [data-country-tab]', '#filter-place .place-pick')]
+    check(rows == [[5], [3]], f'800 px: the sheet shows the countries in one row and Austria\'s photos in one ({rows})')
     # widening the window with the sheet open: the sheet closes and the focus goes to the bar, not to the hidden button
-    tp.focus('#fp-laax')
+    tp.focus('#fp-lech')
     tp.set_viewport_size({'width': 1280, 'height': 900})
     until(tp, '() => !document.querySelector("[data-filter-sheet]").open')
     check(tp.evaluate('document.activeElement.dataset.filterToggle') == 'place', 'widening with the sheet open: the focus goes to Where in the bar')
@@ -420,8 +495,10 @@ with sync_playwright() as pw:
     edges = pf.evaluate('["#ft-chalet", "#ft-hotel"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
     check(edges[0] == '2px' and edges[1] != '2px', f'forced colours: the chosen type stands out ({edges})')
     pf.click('[data-filter-toggle="place"]')
-    edges = pf.evaluate('["#fp-lech", "#fp-laax"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
+    edges = pf.evaluate('["#fp-lech", "#fp-kitzbuehel"].map(s => getComputedStyle(document.querySelector(s).parentNode).borderTopWidth)')
     check(edges[0] == '2px' and edges[1] != '2px', f'forced colours: the chosen destination stands out ({edges})')
+    edges = pf.evaluate('["austria", "france"].map(s => getComputedStyle(document.querySelector(`[aria-controls="fp-country-${s}"]`)).borderTopWidth)')
+    check(edges[0] == '2px' and edges[1] != '2px', f'forced colours: the open country stands out ({edges})')
     fc.close()
     check(not errors, f'no script errors ({errors[:2]})')
 

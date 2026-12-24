@@ -251,7 +251,7 @@ th{color:var(--ink);font-weight:600}
 .filter-toggle{display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;width:100%;height:100%;padding:.7rem 1.1rem;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
 .filter-toggle:hover,.filter-toggle[aria-expanded="true"]{background:var(--cream-2)}
 .filter-name{font:600 var(--step--1)/1.3 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
-.filter-value{display:flex;max-width:100%;min-width:0;white-space:nowrap;font-size:.9375rem;line-height:1.35}
+.filter-value{display:flex;max-width:100%;min-width:0;white-space:nowrap;font:400 .9375rem/1.35 var(--sans)}
 .filter-value-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .filter-value-more{flex:none;padding-left:.3em}
 .filter-show{flex:0 0 auto;margin:.45rem;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -262,10 +262,32 @@ th{color:var(--ink);font-weight:600}
 .filter-bar .filter-legend{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}  /* the button above says it */
 .filter-done{margin-top:1rem}
 .filter-panel .picks{max-width:30rem}
-.place-picks{display:grid;grid-template-columns:repeat(5,8.25rem);gap:.6rem}
+.filter-bar [data-filter="place"] .filter-panel{width:46rem}
+/* the country first (the filter Where, the enquiry's "Where to?"): a button per country with its flag, three in a row,
+   all in one row where they fit; the chosen one opens its places under them, each a photo with its checkbox */
+.by-country{container-type:inline-size;min-width:0}
+.countries{display:flex;flex-wrap:wrap;gap:.5rem}
+.country-tab{flex:1 1 calc((100% - 1.1rem) / 3);display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:.7rem .6rem .6rem;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white);color:var(--ink);font:400 .75rem/1.4 var(--sans);text-align:left;cursor:pointer}
+.country-tab:hover{border-color:var(--ink)}
+.flag{display:block;width:1.75rem;height:auto;margin-bottom:.5rem;outline:1px solid rgba(23,20,15,.12)}
+.country-name{font-weight:600;font-size:.875rem;line-height:1.35}
+.country-held{color:var(--ink-2)}
+.country-tab.has-choice{border-color:var(--ink);background:var(--cream-2)}
+.has-choice .country-held{font-weight:600;color:var(--ink)}
+.country-tab[aria-expanded="true"]{border-color:var(--ink);background:var(--ink);color:var(--cream)}
+.country-tab[aria-expanded="true"] .country-held{color:var(--cream)}
+@media (forced-colors:active){.country-tab[aria-expanded="true"]{border:2px solid Highlight}}
+.country{order:1;flex:1 0 100%;min-width:0;margin:0;padding:1rem;border:1px solid var(--ink);border-radius:var(--radius);background:var(--white)}
+.country>legend{float:left;width:100%;padding:0;margin-bottom:.6rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
+.country>legend + *{clear:both}
+.country>.small{margin:-.35rem 0 .75rem}
+.country>.picks{margin-top:.85rem}
+.place-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
 .place-pick{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden;cursor:pointer}
 .place-pick:hover{border-color:var(--ink)}
-.place-pick img{display:block;width:100%;aspect-ratio:4/3;height:auto;object-fit:cover}
+.place-pick img{display:block;width:100%;aspect-ratio:4/3;height:auto;object-fit:cover;background:var(--cream-2)}
+.place-pick:first-child:nth-last-child(odd){grid-column:1/-1}  /* an odd number: the first photo takes the whole row */
+.place-pick:first-child:nth-last-child(odd) img{aspect-ratio:2/1}
 .place-pick input{position:absolute;top:.45rem;left:.45rem;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--ink);cursor:pointer}
 .place-pick-name{display:block;flex:1;padding:.4rem .55rem .5rem;font-weight:600;font-size:.8125rem;line-height:1.3;color:var(--ink)}
 .place-pick:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
@@ -273,6 +295,14 @@ th{color:var(--ink);font-weight:600}
 .place-pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 @supports selector(:has(a)){.place-pick input:focus-visible{outline:none}}
 @media (forced-colors:active){.place-pick:has(input:checked){border:2px solid Highlight;box-shadow:none}}
+@container (max-width:19rem){.country-tab{flex-basis:calc((100% - .6rem) / 2)}}
+@container (min-width:22rem){.country-tab{padding-inline:.75rem}.country-name{font-size:.9375rem}}
+@container (min-width:36rem){  /* the places in one row, each photo as wide as the row allows */
+  .place-picks{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,16rem)}
+  .place-pick:first-child:nth-last-child(odd){grid-column:auto}
+  .place-pick img,.place-pick:first-child:nth-last-child(odd) img{height:9rem;aspect-ratio:auto}
+}
+@container (min-width:43rem){.country-tab{flex-basis:0}}
 .credit-line{margin:.75rem 0 0;max-width:46rem;font-size:.75rem;line-height:1.5;color:var(--ink-2)}
 .credit-line a{color:inherit}
 .nowrap{white-space:nowrap}
@@ -310,12 +340,6 @@ th{color:var(--ink);font-weight:600}
 .filter-sheet .filter:last-child{border-bottom:0}
 .filter-sheet .filter-toggle,.filter-sheet .filter-done{display:none}
 .filter-sheet .filter-panel{position:static;display:block;width:auto;min-width:0;max-width:none;padding:1.25rem 0;border:0;box-shadow:none}
-/* two rows that slide, read column by column (the featured first); room around them for the focus ring */
-.filter-sheet .place-picks{grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-template-columns:none;grid-auto-columns:min(8.5rem,42%);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:.3rem;margin:0 -.3rem;padding:.3rem .3rem .65rem}
-.filter-sheet .place-pick{scroll-snap-align:start}
-@media (min-width:48rem){  /* all ten fit: two rows read row by row, as in the bar */
-  .filter-sheet .place-picks{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(5,minmax(0,1fr));overflow-x:visible}
-}
 @media (max-width:63.99rem){
   .filter-bar{display:none}
   .filter-open{display:inline-flex}
@@ -492,12 +516,7 @@ th{color:var(--ink);font-weight:600}
 .step-title::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:2rem;height:2rem;border:1px solid var(--ink);border-radius:50%;font:600 .875rem/1 var(--sans)}
 .step-pair{display:grid;gap:1.25rem;min-width:0}
 .step-pair .choice>legend{margin-bottom:.6rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
-.choice .place-picks{grid-template-columns:repeat(auto-fill,minmax(max(7.25rem,(100% - 2.4rem) / 5),1fr))}  /* at most five a row; fewer where "Berchtesgaden" would not fit */
-@media (max-width:39.99rem){  /* a phone: two rows that slide, read column by column (the featured first); a slice of the third column shows */
-  .choice .place-picks{grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-template-columns:none;grid-auto-columns:min(8.5rem,42%);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:.3rem;margin:0 -.3rem;padding:.3rem .3rem .65rem}
-  .choice .place-pick{scroll-snap-align:start}
-}
-.choice .credit-line{margin:0}
+.step-hint{margin:0}
 .trip{min-width:0;padding:1.25rem 1.35rem;border:1px solid var(--ink);border-radius:var(--radius);background:var(--white)}
 .trip-title{margin:0 0 .85rem;font-size:var(--step-1)}
 .trip-list{display:grid;gap:.7rem;margin:0}
@@ -551,8 +570,8 @@ th{color:var(--ink);font-weight:600}
 .house-list{flex-basis:100%;padding:.75rem 0 .75rem .9rem;border-left:2px solid var(--line)}
 .choice-notes{margin:0;padding:0;list-style:none;display:grid;gap:.35rem;font-size:.9375rem;color:var(--ink)}
 .choice-notes p,.choice-notes li{margin:0}
-/* without the script every stay, every house and the ages show (the buttons that need it are hidden below) */
-@media (scripting:none){.house-list[hidden]{display:block !important}.field--ages[hidden]{display:grid !important}}
+/* without the script every place, every stay, every house and the ages show (the buttons that need it are hidden below) */
+@media (scripting:none){.country[hidden],.house-list[hidden]{display:block !important}.field--ages[hidden]{display:grid !important}.country-tab{display:none}}
 .field textarea{resize:vertical}
 .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .status{min-height:1.5em;margin:0;font-weight:600;color:var(--ink)}

@@ -92,8 +92,8 @@ made with `photos.py site <original> assets/img/destinations/<name> --partner <s
 register), names the partner (`"partner": "<slug>"`) and carries the partner's `credit`, with no licence.
 A destination's photo also gets a 400 px file for the filter Where on "Where to stay" and the
 question "Where to?" of the enquiry form: `site` and `rebuild` write it, `photos.py small` writes it
-for the photos already there. Those small photos share one credit line, under the filters and under
-the question ("Photos: …").
+for the photos already there. Both show every place with its photo (the build stops when one has
+none); there the photos of a country share one credit line under them ("Photos: …").
 The wordmark: `uv run --with pillow python scripts/photos.py brand` colours `brand/everflow-wordmark.svg`
 for the header and the footer and cuts the icons from the PNG.
 
@@ -112,10 +112,10 @@ the key is missing or when none of the stay's own texts (its card and labels, it
 photo captions) has a word for it. The word alone does not settle it: a pool in the village or a
 sauna in one apartment of the building does not count, and that is for whoever adds the stay to judge.
 
-"Where to stay" shows twelve stays, then "Show more stays". The destinations take turns, in the
-order of "Where" (the featured ones first), and so do the partners within a destination. The bar
-above asks four questions, Where (the destinations with stays, as photos), Type, Guests and
-Must-haves, each in a panel of its own (one open at a time; Escape, a click outside and "Done"
+"Where to stay" shows twelve stays, then "Show more stays". The destinations take turns, the
+featured ones first (`where_places()`), and so do the partners within a destination. The bar
+above asks four questions, Where (the country first, then its destinations with stays), Type, Guests
+and Must-haves, each in a panel of its own (one open at a time; Escape, a click outside and "Done"
 close it); below 64rem a "Filters" button opens the same panels in a sheet. A stay shows when it
 has one of the destinations chosen and one of the types, all the must-haves chosen, and room for
 the guests (a stay without a number of guests stays). The choice lives in the address, which Back
@@ -127,34 +127,45 @@ The older `?type=chalet&place=megeve`, `#hotels` and `#chalets` still work. With
 stay shows. Every stay has a button that opens the enquiry with the stay filled in
 (`/enquire/?destination=…&stay=…&house=…&type=…`).
 
+**The country first.** The filter Where and the question "Where to?" of the enquiry form start with a
+button per country, with its flag and what it holds ("13 stays", "4 places"), which opens the photos of
+its places, one country at a time (`by_country()` in `scripts/build.py`, `byCountry()` in
+`assets/js/everflow.js`). What counts are the boxes ticked, in whichever country; while none is ticked,
+the open country counts as a whole, as the box under its photos does ("Anywhere in Austria"). So one
+click chooses a country, a second one closes it and lets it go, and a look at another country adds
+nothing to the places already chosen. In both links a country's slug is a value like a place's
+(`place=austria`, `destination=austria,megeve`). The left and right arrows go from country to country.
+No photo is loaded until its country is opened; without the script every country shows its places.
+A new country needs its `lead` and its `anywhere` in `content/destinations.json`, its flag in `FLAGS`
+and its ISO code in `COUNTRY_CODE` (both in `scripts/build.py`).
+
 The enquiry form is built from the same content, as choices a person or an AI agent can read: each
 option is a checkbox whose `name` is the key and whose `value` is the slug in `content/` (for a
-house, its name). It asks six numbered questions: Where to?, What kind of stay?, Where to stay, What
-would you like to do?, When and who, Your details. The ten destinations with a stay of ours come as
-photos, in the order of "Where to stay" (`where_places()`), with their credit line; the others
-follow under "More places" in the order of the countries, then "Not sure yet: advise me". The
-message and the address name the destinations in the order of the page. "Your trip so far" repeats
-the choices: beside the questions from 56rem on, where it stays in view while the visitor scrolls;
-on a phone after the questions, before the send buttons. The script fills it, so without the script
-it stays hidden. "Or write to us directly" (e-mail, WhatsApp, Instagram) and "Start with whatever
-you know" follow below the form. A type that the chosen destinations lack stays open, marked "on
-request", under a line on what we work with there. "Where to stay" lists the stays of the chosen
-destinations and types (or all of them, after "Show all"), and a chosen collection offers its
-houses. A destination without a listed stay gets "we'll propose stays that fit". Only name and
-e-mail are required; a reply on WhatsApp makes the phone required when the form goes by e-mail. A
-link fills the form in, with several values per key, comma-separated or repeated:
+house, its name). It asks six numbered questions: Where to?, What kind of stay?, Where to stay,
+What would you like to do?, When and who, Your details. "Where to?" has every destination, with or
+without a stay of ours, under its country, then "Not sure yet: advise me". The message and the
+address name the destinations in the order of the page. "Your trip so far" repeats the choices:
+beside the questions from 56rem on, where it stays in view while the visitor scrolls; on a phone
+after the questions, before the send buttons. The script fills it, so without the script it stays
+hidden. "Or write to us directly" (e-mail, WhatsApp, Instagram) and "Start with whatever you know"
+follow below the form. A type that the chosen destinations lack stays open, marked "on request",
+under a line on what we work with there. "Where to stay" lists the stays of the chosen destinations
+and types (or all of them, after "Show all"), and a chosen collection offers its houses. A
+destination without a listed stay gets "we'll propose stays that fit". Only name and e-mail are
+required; a reply on WhatsApp makes the phone required when the form goes by e-mail. A link fills
+the form in, with several values per key, comma-separated or repeated:
 
     /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February
 
-The keys: `destination`, `type`, `stay` and `interest` (slugs); `house` (a house's name, repeated for
-more than one); `advise=1`; `date_from` and `date_to` (YYYY-MM-DD); `flexible=1`; `dates` (free text);
-`adults`, `children` and `rooms` (numbers); `reply=whatsapp`. The contact and the children's ages go
-after `#` (`#name=…&email=…&phone=…&message=…&ages=…`): that part never reaches a server, and the form
-takes it out of the address once it has read it. Values are URL-encoded (a `+` is a space: write a
-phone's `+` as `%2B`). A value the form does not know is ignored. While the form
-is filled in, the address keeps the trip choices (never the contact, free text or ages), so a reload,
-the Back button and the language menu keep them. Without the script every option shows, and a note
-gives the e-mail address and WhatsApp instead of the send buttons.
+The keys: `destination` (a country's slug, too), `type`, `stay` and `interest` (slugs); `house` (a
+house's name, repeated for more than one); `advise=1`; `date_from` and `date_to` (YYYY-MM-DD);
+`flexible=1`; `dates` (free text); `adults`, `children` and `rooms` (numbers); `reply=whatsapp`. The
+contact and the children's ages go after `#` (`#name=…&email=…&phone=…&message=…&ages=…`): that part
+never reaches a server, and the form takes it out of the address once it has read it. Values are
+URL-encoded (a `+` is a space: write a phone's `+` as `%2B`). A value the form does not know is
+ignored. While the form is filled in, the address keeps the trip choices (never the contact, free
+text or ages), so a reload, the Back button and the language menu keep them. Without the script
+every option shows, and a note gives the e-mail address and WhatsApp instead of the send buttons.
 
 A guest's words go into `content/pages.json` under `testimonials` (the quote verbatim, first name,
 country, trip and season), only with the guest's written consent, which stays in Drive; the home
@@ -193,8 +204,8 @@ For AI assistants and agents, built from the content like the pages and in Engli
 `_site/llms.txt` sums the site up, and says first how to request a proposal (the form, the link
 that fills it in with its keys, the contact after `#`) and what happens next; its texts are in
 `content/pages.json` under `agents`. `_site/api/catalog.json` lists every choice of the enquiry form
-(the destinations, the stays with the houses of a collection, the types, the activities), each with
-the value the link takes, its page and its own enquiry link, and the keys of the link
+(the countries, the destinations, the stays with the houses of a collection, the types, the
+activities), each with the value the link takes, its page and its own enquiry link, and the keys of the link
 (`ENQUIRY_QUERY`, `ENQUIRY_HASH`, `ENQUIRY_ENCODING` and the example in `scripts/build.py`, which
 follow `assets/js/everflow.js`; the example has no fixed date, so it never goes stale). Every stay
 page carries schema.org data in its language, saying only what that page shows: a `Hotel` or a
@@ -252,8 +263,8 @@ bezahlen/Zahlung, Kaution, Stornierung and Provision on the German pages.
   figure with its credit line under it ("© <owner>", or a courtesy line such as "Photo courtesy
   of the owner"), and every credit line is listed in the Impressum, also for a destination's
   photos a partner gave us. The small destination photos in the filters of "Where to stay" and on
-  the enquiry form share one line ("Photos: …") that carries each one's credit. `scripts/check.py`
-  fails otherwise.
+  the enquiry form share one line per country ("Photos: …") that carries each one's credit.
+  `scripts/check.py` fails otherwise.
 - **No prices, no booking or payment on the site.** The enquiry form opens the visitor's own
   e-mail or WhatsApp with the message ready; nothing is stored but the visitor's list in their browser.
   Once the Worker in `worker/` is switched on, the form sends the enquiry through it to our enquiry
