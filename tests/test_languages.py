@@ -143,22 +143,21 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/de/destinations/las-lenas/')
     check('Atenas-Gebäude' in pg.inner_text('#stay'), 'the building is "Atenas-Gebäude" on the German page')
 
-    # ---- the section for Brazil and Argentina
-    for lang, first in (('', False), ('es', True), ('pt', True), ('de', False)):
+    # ---- the section for Brazil and Argentina: only on the Spanish and Portuguese home pages, right after the hero
+    for lang in ('', 'es', 'pt', 'de'):
         pg.goto(f'{BASE}/{lang + "/" if lang else ""}')
         order = pg.eval_on_selector_all('main > section[id]', 'els => els.map(e => e.id)')
-        check('from-south-america' in order, f'/{lang}: the section for Brazil and Argentina is there')
-        if 'from-south-america' in order:
-            if first:
-                check(order.index('from-south-america') == 0, f'/{lang}: it comes right after the hero ({order[:3]})')
-            else:
-                check(order.index('from-south-america') == order.index('how') + 1, f'/{lang}: it comes after "how it works" ({order[:5]})')
+        if lang not in ('es', 'pt'):
+            check('from-south-america' not in order, f'/{lang}: no section for Brazil and Argentina ({order[:3]})')
+            continue
+        check(order.index('from-south-america') == 0 if 'from-south-america' in order else False,
+              f'/{lang}: the section for Brazil and Argentina comes right after the hero ({order[:3]})')
         href = pg.get_attribute('#from-south-america .arrow-link', 'href')
-        check(href == f'{"/" + lang if lang else ""}/guides/first-week-from-south-america/', f'/{lang}: it links the guide in the page language ({href})')
+        check(href == f'/{lang}/guides/first-week-from-south-america/', f'/{lang}: it links the guide in the page language ({href})')
         check(pg.locator('#from-south-america .ticks li').count() == 3, f'/{lang}: three points')
-    pg.goto(BASE + '/')
+    pg.goto(BASE + '/es/')
     points = pg.eval_on_selector_all('#from-south-america .ticks li', 'els => els.map(e => e.textContent.trim())')
-    check('Non-stop flights to Europe from São Paulo and Buenos Aires' in points, f'the flights point says where they go: to Europe ({points})')
+    check(any('São Paulo' in x and 'Buenos Aires' in x and 'Europa' in x for x in points), f'the flights point says where they go: to Europe ({points})')
     pg.goto(BASE + '/pt/')
     check('Do Brasil e da Argentina' in pg.locator('#from-south-america').evaluate('e => e.textContent'), 'the Portuguese section says "Do Brasil e da Argentina"')
     check(pg.title() == 'Viagens de esqui nos Alpes com aulas em português — EverFlow Experience', f'the Portuguese home title names the lessons in Portuguese ({pg.title()})')
@@ -169,7 +168,7 @@ with sync_playwright() as pw:
     check('Private coaching in English, Spanish, Portuguese and German' in pg.inner_text('#ski-coaching'), 'the coaching names its languages')
 
     # ---- every page in every language (2.11.2026): a visitor who chose a language stays in it
-    english = {'/stay/': 'Hotels, chalets and apartments we know.', '/experiences/': None, '/about/': None}
+    english = {'/stay/': 'Lodging tailored to your stay.', '/experiences/': None, '/about/': None}
     for lang in ('es', 'pt', 'de'):
         drift = []
         for dp, _, fs in os.walk(os.path.join(ROOT, '_site', lang)):

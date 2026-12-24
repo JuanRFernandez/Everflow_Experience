@@ -52,7 +52,10 @@ with sync_playwright() as pw:
     check(not PERSONAL.search(pg.inner_text('#argentina')), '/destinations/: the Argentina block says nothing personal')
     order = pg.eval_on_selector_all('section[id]', 'els => els.map(e => e.id)')
     countries = [x for x in order if x in ('switzerland', 'austria', 'france', 'italy', 'germany', 'argentina')]
-    check(countries == ['switzerland', 'austria', 'france', 'italy', 'germany', 'argentina'], f'the countries in order: {countries}')
+    check(countries == ['austria', 'france', 'switzerland', 'germany', 'italy', 'argentina'], f'the countries in order: {countries}')
+    places = pg.eval_on_selector_all('#switzerland .card-link', 'els => els.map(e => e.getAttribute("href"))')
+    check(places[:2] == ['/destinations/laax/', '/destinations/engelberg/'], f'within a country the places with a stay come first ({places})')
+    check(pg.locator('main .card-meta').count() == 0, 'a destination card no longer counts its addresses')
     svg_pins = pg.eval_on_selector_all('.static-map a, .map-static a, svg a', 'els => els.map(e => e.getAttribute("href") || e.getAttribute("xlink:href"))')
     check('/destinations/las-lenas/' not in svg_pins, 'the drawn map has no Las Leñas link')
     # the interactive map loads its pins when asked

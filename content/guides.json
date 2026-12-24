@@ -96,7 +96,7 @@
       {
         "h2": "Where to stay.",
         "text": [
-          "In Lech we know three places well: a hotel known for its food, a boutique hotel on the slope, and private chalets with the service of a hotel. In St. Moritz we arrange hotels on request."
+          "In Lech our guests stay in three places: a hotel known for its food, a boutique hotel on the slope, and private chalets with the service of a hotel. In St. Moritz we arrange hotels on request."
         ],
         "stays": ["rote-wand", "aurelio-lech", "pepper-collection"]
       },
@@ -114,7 +114,7 @@
     "eyebrow": "Guide · Where to stay",
     "h1": "Chalet or hotel?",
     "lead": "Both can make a perfect week. What each one gives you, and which we suggest for which group.",
-    "description": "A private chalet or a hotel for a ski week in the Alps? What each one gives you, which suits which group, and the chalets and hotels we know.",
+    "description": "A private chalet or a hotel for a ski week in the Alps? What each one gives you, which suits which group, and where we host our guests.",
     "card": "What a private chalet gives you, what a hotel does, and which we suggest for which group.",
     "image": {"src": "assets/img/experiences/lodging", "alt": "A chalet kitchen and dining room with mountain views"},
     "related": ["megeve", "lech", "seefeld"],
@@ -129,7 +129,7 @@
       {
         "h2": "A hotel: everything looked after.",
         "text": [
-          "A hotel suits couples, smaller families and anyone who wants a spa, restaurants and a team that looks after the details. Several hotels we know have very large spas: the [Interalpen-Hotel Tyrol](/stay/interalpen-tyrol/) more than 5,400 m², [Alpin Resort Sacher Seefeld](/stay/sacher-seefeld/) 4,700 m² and the [Schlosshotel Kitzbühel](/stay/schlosshotel-kitzbuehel/) 3,000 m². At the [Kempinski Palace Engelberg](/stay/kempinski-engelberg/), private instructors are arranged in the hotel and boots are dried for the next day."
+          "A hotel suits couples, smaller families and anyone who wants a spa, restaurants and a team that looks after the details. Several of our hotels have very large spas: the [Interalpen-Hotel Tyrol](/stay/interalpen-tyrol/) more than 5,400 m², [Alpin Resort Sacher Seefeld](/stay/sacher-seefeld/) 4,700 m² and the [Schlosshotel Kitzbühel](/stay/schlosshotel-kitzbuehel/) 3,000 m². At the [Kempinski Palace Engelberg](/stay/kempinski-engelberg/), private instructors are arranged in the hotel and boots are dried for the next day."
         ]
       },
       {
@@ -145,7 +145,7 @@
         ]
       },
       {
-        "h2": "The chalets and hotels we know.",
+        "h2": "The chalets and hotels where we host our guests.",
         "stays": ["chalets-megeve", "pepper-collection", "aurelio-lech", "interalpen-tyrol", "sacher-seefeld", "rote-wand"]
       }
     ]

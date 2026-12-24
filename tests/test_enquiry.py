@@ -472,6 +472,12 @@ with sync_playwright() as pw:
         if lang != 'de':
             check(not NOT_SAID.search(pg.content().split('<main')[1]), f'/{lang}/enquire/: no reserva, pago or comisión in the markup')
     pg.goto(f'{BASE}/es/enquire/?destination=zermatt,innsbruck')
+    check(pg.inner_text('[data-stay-note]').strip() == 'Innsbruck y Zermatt: te propondremos alojamientos adecuados.', f'the places in the order of the page ({pg.inner_text("[data-stay-note]")})')
+    # Innsbruck leads the places without a stay of ours (Austria comes first); moved after Zermatt, it shows the "e"
+    pg.goto(f'{BASE}/es/enquire/')
+    pg.evaluate("() => document.getElementById('d-zermatt').parentNode.after(document.getElementById('d-innsbruck').parentNode)")
+    pg.check('#d-zermatt')
+    pg.check('#d-innsbruck')
     check(pg.inner_text('[data-stay-note]').strip() == 'Zermatt e Innsbruck: te propondremos alojamientos adecuados.', f'Spanish says "e" before the sound i ({pg.inner_text("[data-stay-note]")})')
     pg.goto(f'{BASE}/es/enquire/?destination=innsbruck,cortina')
     check(pg.inner_text('[data-stay-note]').strip().startswith("Innsbruck y Cortina d'Ampezzo:"), f'and "y" elsewhere ({pg.inner_text("[data-stay-note]")})')
@@ -509,7 +515,7 @@ with sync_playwright() as pw:
     qs = pg.eval_on_selector_all('.faq-item summary', 'els => els.map(e => e.textContent)')
     check('How fast do you answer?' in qs and 'Why plan the stay through you rather than directly with the hotel?' in qs, 'the new questions are there')
     check('A first proposal within 24 hours' in pg.locator('#faq').evaluate('e => e.textContent'), 'the FAQ promises a first proposal within 24 hours')
-    check(pg.inner_text('.hero-note').startswith('Hosted by Juan Rodrigo Fernandez, former Argentinian Ski Team.'), 'the hero note')
+    check(pg.inner_text('.hero-note').startswith('Hosted by Juan Rodrigo Fernandez, a former member of the Argentinian National Ski Team.'), 'the hero note')
     check('By request' not in pg.inner_text('main') and 'Available now' not in pg.inner_text('main'), 'home: no "By request"')
     logo = pg.evaluate('(() => { const i = document.querySelector(".brand img"); return [i.getAttribute("src"), i.naturalWidth > 0, i.getBoundingClientRect().height]; })()')
     check(logo[0] == '/assets/img/brand/wordmark-ink.svg' and logo[1] and 40 < logo[2] < 44, f'the header wordmark is the SVG and renders ({logo})')

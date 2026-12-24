@@ -307,7 +307,9 @@ def partners_in(place_slug):
 
 
 def places_in(country_slug):
-    return [p for p in PLACES if p['country'] == country_slug]
+    """The places of a country, those with a stay of ours first; each group in the order of content/destinations.json."""
+    places = [p for p in PLACES if p['country'] == country_slug]
+    return [p for p in places if partners_in(p['slug'])] + [p for p in places if not partners_in(p['slug'])]
 
 
 # The destinations map: an equirectangular view of the Alps; scripts/map.py draws its background in the same frame.
@@ -703,18 +705,12 @@ def place_card(place, level=3, text=None):
              if place.get('image') else
              f'<div class="card-panel" aria-hidden="true"><span class="card-panel-country">{e(country)}</span>'
              f'<span class="card-panel-coords">{coords(place["lat"], place["lon"])}</span></div>')
-    stays = partners_in(place['slug'])
-    stay_line = ''
-    if stays:
-        known = ui('1 address we know') if len(stays) == 1 else ui('{n} addresses we know', n=len(stays))
-        stay_line = f'<p class="card-meta">{e(known)}</p>'
     return f'''<article class="card">
   <div class="card-media">{media}</div>
   <div class="card-body">
     <p class="card-kicker">{e(country)} · {e(tr(place["area"]))}</p>
     <h{level} class="card-title"><a class="card-link" href="{localized("/destinations/" + place["slug"] + "/")}">{e(tro(place["name"]))}</a></h{level}>
     <p>{e(text or tr(place["tagline"]))}</p>
-    {stay_line}
   </div>
 </article>'''
 
@@ -755,9 +751,18 @@ def stay_card(p, r=None, level=3):
 </article>'''
 
 
-def experience_card(x, level=3):
+CARD_SIZES = '(min-width: 64rem) 30vw, (min-width: 48rem) 45vw, 90vw'  # a card's photo in a grid of three
+FOUR_SIZES = '(min-width: 72rem) 23vw, (min-width: 40rem) 45vw, 90vw'  # in a grid--four: one row from 72rem, two by two below
+
+
+def four_sizes(cards):
+    """The sizes of the card photos of a grid: four cards make a grid--four."""
+    return FOUR_SIZES if len(cards) == 4 else CARD_SIZES
+
+
+def experience_card(x, level=3, sizes=CARD_SIZES):
     return f'''<article class="card">
-  <div class="card-media">{img(x["image"], tr(x["alt"]), "(min-width: 64rem) 30vw, (min-width: 48rem) 45vw, 90vw", cls="card-img")}</div>
+  <div class="card-media">{img(x["image"], tr(x["alt"]), sizes, cls="card-img")}</div>
   <div class="card-body">
     <h{level} class="card-title"><a class="card-link" href="{localized("/experiences/#" + x["slug"])}">{e(tr(x["title"]))}</a></h{level}>
     <p>{t(LINK.sub(lambda m: m.group(1), tr(x["text"])))}</p>
@@ -777,9 +782,9 @@ def guide_media(g, sizes, cls='', eager=False, links=True):
     return figure(x['image'], tr(x['alt']), sizes, cls=cls, eager=eager)
 
 
-def guide_card(g, level=3):
+def guide_card(g, level=3, sizes=CARD_SIZES):
     return f'''<article class="card">
-  <div class="card-media">{guide_media(g, "(min-width: 64rem) 30vw, (min-width: 48rem) 45vw, 90vw", cls="card-figure", links=False)}</div>
+  <div class="card-media">{guide_media(g, sizes, cls="card-figure", links=False)}</div>
   <div class="card-body">
     <p class="card-kicker">{e(tr(g["eyebrow"]))}</p>
     <h{level} class="card-title"><a class="card-link" href="{localized("/guides/" + g["slug"] + "/")}">{e(tr(g["name"]))}</a></h{level}>
@@ -816,13 +821,13 @@ def testimonials_section():
 
 
 def guides_section(guides, eyebrow_text='Guides', h2='Read before you plan.'):
-    """Guide cards, in the language of the page."""
+    """Guide cards, in the language of the page: four in one row on a wide screen, two by two on a tablet."""
     if not guides:
         return ''
     return f'''<section class="section" id="guides">
   <div class="wrap">
     {section_head(ui(eyebrow_text), ui(h2), more=(localized("/guides/"), ui("All guides")))}
-    {grid([guide_card(g) for g in guides])}
+    {grid([guide_card(g, sizes=four_sizes(guides)) for g in guides], 'grid grid--four' if len(guides) == 4 else 'grid')}
   </div>
 </section>'''
 
@@ -944,8 +949,7 @@ def home():
     exps = [x for x in EXPERIENCES if x.get('featured')]
     juan = TEAM[0]
     juan_photo = f'<div class="split-media">{portrait(juan, "(min-width: 48rem) 30vw, 60vw")}</div>' if juan.get('photo') else ''
-    sa = south_america_section()
-    sa_first, sa_later = (sa, '') if LANG in ('es', 'pt') else ('', sa)  # the guests it speaks to see it first
+    sa = south_america_section() if LANG in ('es', 'pt') else ''  # only the guests it speaks to see it, right after the hero
     body = f'''<section class="hero">
   <div class="hero-media" data-src="/assets/video/hero-1080.mp4">
     {img("assets/img/home/zugspitze", tr("The summit station of the Zugspitze, Germany's highest mountain, above the clouds"), "100vw", cls="hero-img", eager=True)}
@@ -962,7 +966,7 @@ def home():
   </div>
   <button class="video-toggle" type="button" data-pause="{a(ui("Pause video"))}" data-play="{a(ui("Play video"))}" hidden>{ui("Pause video")}</button>
 </section>
-{sa_first}
+{sa}
 <section class="section" id="destinations">
   <div class="wrap">
     {section_head(tr(h["destinations_eyebrow"]), tr(h["destinations_h2"]), ui(h["destinations_lead"], n=len([p for p in PLACES if on_map(p)]), m=len({p['country'] for p in PLACES if on_map(p)})) + (' ' + beyond_alps(link=True) if beyond_alps() else ''), more=(localized("/destinations/"), ui("All destinations")))}
@@ -979,7 +983,6 @@ def home():
   </div>
 </section>
 {how_section()}
-{sa_later}
 <section class="section" id="stay">
   <div class="wrap">
     {section_head(tr(h["stay_eyebrow"]), tr(h["stay_h2"]), tr(h["stay_lead"]), more=(localized("/stay/"), ui("All hotels and chalets")))}
@@ -989,7 +992,7 @@ def home():
 <section class="section section--alt" id="experiences">
   <div class="wrap">
     {section_head(tr(h["experiences_eyebrow"]), tr(h["experiences_h2"]), tr(h["experiences_lead"]), more=(localized("/experiences/"), ui("All experiences")))}
-    {grid([experience_card(x) for x in exps])}
+    {grid([experience_card(x, sizes=four_sizes(exps)) for x in exps], 'grid grid--four' if len(exps) == 4 else 'grid')}
   </div>
 </section>
 <section class="section" id="team">
@@ -1009,7 +1012,7 @@ def home():
 
 def south_america_section():
     """For guests from Brazil and Argentina: coaching in their language, the flights, Las Leñas, and the guide written
-    for them. On the Spanish and Portuguese home pages it comes right after the hero."""
+    for them. Only on the Spanish and Portuguese home pages, right after the hero (the guide is in every language)."""
     sa = PAGES['home']['south_america']
     guide = next(g for g in GUIDES if g['slug'] == sa['guide'])
     points = ''.join(f'<li>{e(tr(x))}</li>' for x in sa['points'])
@@ -1180,7 +1183,7 @@ def llms_txt():
               f'and in Spanish: {url}/es/guides/{guide["slug"]}/)', '',
               '## Destinations', '']
     lines += [f'- [{p["name"]}]({url}/destinations/{p["slug"]}/): {p["tagline"]}' for p in PLACES]
-    lines += ['', '## Where to stay', '', f'- [Hotels, chalets and apartments we know]({url}/stay/)']
+    lines += ['', '## Where to stay', '', f'- [{h["stay_eyebrow"]}: every hotel, chalet and apartment]({url}/stay/)']
     lines += [f'- [{p["name"]}]({url}/stay/{p["slug"]}/): {p["card"]}' for p in PARTNERS]
     lines += ['', '## Guides', '']
     lines += [f'- [{g["name"]}]({url}/guides/{g["slug"]}/): {g["card"]}' for g in GUIDES]
@@ -1406,7 +1409,7 @@ def destinations_index():
     pins_json = a(json.dumps(pins, ensure_ascii=False, separators=(',', ':')))
     jump = ' · '.join(f'<a href="#{c["slug"]}">{e(tr(c["name"]))}</a>' for c in COUNTRIES)
     alps = [p for p in PLACES if on_map(p)]
-    lead = ui('{n} places in {m} countries across the Alps. Each page shows the hotels and chalets we know there.',
+    lead = ui('{n} places in {m} countries across the Alps. Each page shows when to go, how to get there and where to stay.',
               n=len(alps), m=len({p['country'] for p in alps})) + (' ' + beyond_alps(link=True) if beyond_alps() else '')
     off_map = [p for p in PLACES if not on_map(p)]
     beyond_note = ''
@@ -1434,7 +1437,7 @@ def destinations_index():
 </section>
 {cta_band()}'''
     return page('destinations/index.html', ui('Destinations — EverFlow Experience'),
-                ui('Tailor-made ski and mountain trips in {n} places across the Alps: Switzerland, Austria, France, Italy and Germany.',
+                ui('Tailor-made ski and mountain trips in {n} places across the Alps: Austria, France, Switzerland, Germany and Italy.',
                    n=len(alps)) + (' ' + beyond_alps() if beyond_alps() else ''),
                 body)
 
@@ -1506,7 +1509,7 @@ def place_page(p):
 {close_html}
 {cta_band(p["slug"])}'''
     title = tr(p['seo_title']) if p.get('seo_title') else ui('Ski trips to {name} — EverFlow Experience', name=name)
-    description = tr(p['seo_description']) if p.get('seo_description') else f'{tr(p["tagline"])} ' + ui('Planned by one host, with the hotels and chalets we know.')
+    description = tr(p['seo_description']) if p.get('seo_description') else f'{tr(p["tagline"])} ' + ui('Planned by one host, with a hotel or chalet matched to your group.')
     return page(f'destinations/{p["slug"]}/index.html', title, description, body,
                 image=variants(p['image']['src'])[-1][2] if p.get('image') else 'assets/img/og/everflow.jpg',
                 image_alt=tr(p['image']['alt']) if p.get('image') else None)
@@ -1561,7 +1564,8 @@ def stay_index():
         if opts:
             groups.append(f'<optgroup label="{a(tr(c["name"]))}">{opts}</optgroup>')
     empty = ui('Nothing matches these filters yet. [Tell us what you need](/enquire/) and we suggest the right stay.')
-    body = f'''{page_head(ui("Where our guests stay"), ui("Hotels, chalets and apartments we know."), tr(PAGES["home"]["stay_lead"]))}
+    h = PAGES['home']  # the same three lines as the stays on the home page
+    body = f'''{page_head(tr(h["stay_eyebrow"]), tr(h["stay_h2"]), tr(h["stay_lead"]))}
 <section class="section section--tight" id="stays">
   <div class="wrap">
     <div class="stay-filters" data-stay-filters hidden>
@@ -1752,7 +1756,7 @@ def guides_index():
     body = f'''{page_head(ui("Guides"), ui("Before you plan."), ui("Short guides to choosing a resort, a place to stay and the right week."))}
 <section class="section section--tight">
   <div class="wrap">
-    {grid([guide_card(g, level=2) for g in GUIDES])}
+    {grid([guide_card(g, level=2, sizes=four_sizes(GUIDES)) for g in GUIDES], 'grid grid--four' if len(GUIDES) == 4 else 'grid')}
   </div>
 </section>
 {cta_band()}'''
@@ -2146,9 +2150,12 @@ def validate():
                 problems.append(f'{where}: "highlights" is a list of short texts')
             elif len(marks) > 4:
                 problems.append(f'{where}: at most 4 highlights')
-            elif x is p and not houses and len(marks) + bool(x.get('ski_access')) > 3:
-                problems.append(f'{where}: a hotel card shows three labels (the way to the slopes and the highlights); '
-                                f'keep only those it shows')
+            elif x is p and len(marks) + bool(x.get('ski_access')) != 3:
+                problems.append(f'{where}: a {"collection" if houses else "hotel"} card shows three labels (the way to the slopes '
+                                f'and the highlights), chosen to add to its sentence; give it three')
+            elif x is not p and len(marks) + bool(x.get('ski_access')) < 3:
+                problems.append(f'{where}: a house card shows three labels (the way to the slopes and the highlights); '
+                                f'give it at least three')
             for key in ('guests', 'bedrooms', 'bathrooms', 'size_m2'):
                 if key in x and not FIGURE.match(str(x[key])):
                     problems.append(f'{where}: "{key}" is a number, a range (12–16) or "about 800"')

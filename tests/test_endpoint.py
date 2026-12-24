@@ -677,7 +677,7 @@ with sync_playwright() as pw:
     new = posts()[before:]
     rid = (ID.search(status_line()) or [''])[0]
     want = {'v': 2, 'source': 'web', 'lang': 'en', 'source_page': '/enquire/', 'name': 'Ana', 'email': 'ana@example.org', 'phone': '',
-            'reply_via': 'email', 'destinations': ['zermatt', 'megeve'], 'open_to_suggestions': False, 'stay_types': ['chalet'],
+            'reply_via': 'email', 'destinations': ['megeve', 'zermatt'], 'open_to_suggestions': False, 'stay_types': ['chalet'],
             'stays': [], 'interests': ['ski-coaching'], 'dates_flexible': False, 'dates_text': 'late February', 'adults': 2,
             'message': 'Two weeks, maybe', 'hp': ''}
     check(len(new) == 1 and {k: v for k, v in sent.items() if k != 't'} == want and 1.5 <= sent.get('t', 0) < 30,
@@ -689,7 +689,7 @@ with sync_playwright() as pw:
     time.sleep(0.5)
     check(len(posts()) == before + 1, 'a second click sends nothing more')
     check(pg.evaluate('window.sentEvents') == 1, 'the form is told once that the enquiry was taken (the event everflow:sent)')
-    check(pg.evaluate('window.sentDetail') == {'stays': [], 'destinations': ['zermatt', 'megeve']},
+    check(pg.evaluate('window.sentDetail') == {'stays': [], 'destinations': ['megeve', 'zermatt']},
           f'the event says which stays and destinations were sent ({pg.evaluate("window.sentDetail")})')
     check(not console and not errors, f'no script or policy error while sending ({(console + errors)[:2]})')
 
