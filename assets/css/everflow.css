@@ -167,9 +167,11 @@ th{color:var(--ink);font-weight:600}
 .hero h1{color:#fff;max-width:14ch}
 .hero .eyebrow{color:#efe7d2}
 .hero .lead{color:#f4efe4;max-width:34rem}
-.hero-note{margin:-.4rem 0 1.4rem;font-size:.9375rem;line-height:1.5;color:#f4efe4;max-width:34rem}
+.hero-note{margin:-.4rem 0 1.4rem;font-size:.9375rem;line-height:1.5;color:#f4efe4;max-width:34rem;text-wrap:balance}
+.hero-note span{display:block}  /* the languages on a line of their own */
 @media (max-width:48rem){  /* phones: the note sits over the bright part of the photo; a darker foot keeps it readable */
   .hero-media::after{background:linear-gradient(90deg,rgba(23,20,15,.55) 0%,rgba(23,20,15,.15) 60%,rgba(23,20,15,0) 100%),linear-gradient(180deg,rgba(23,20,15,.1) 0%,rgba(23,20,15,.3) 40%,rgba(23,20,15,.84) 100%)}
+  .hero .eyebrow{text-shadow:0 0 .4rem rgba(23,20,15,.85),0 0 1.25rem rgba(23,20,15,.8)}  /* the small line can land on the clouds */
 }
 @media (max-width:22.5rem){.hero-note{font-size:.875rem}}
 @media (max-height:40rem){.hero-content{padding-block-start:4rem}}  /* short screens: the buttons stay nearer the fold */

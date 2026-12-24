@@ -64,18 +64,22 @@ home = build.home()
 enq = build.enquire_page()
 check('id="guests"' in home and 'A week we still talk about.' in home and 'Marina, Brazil · A family week in Megève, February 2026' in home,
       'with a testimonial, the home shows the guests\' section with the quote and the attribution')
-check(home.index('id="team"') < home.index('id="guests"') < home.index('id="guides"'), 'the guests\' section sits between the team and the guides')
+check(home.index('id="team"') < home.index('id="guests"') < home.index('id="guides"'), 'the guests\' section sits between the host and the guides')
 check('quote--aside' in enq and 'Marina, Brazil</figcaption>' in enq, 'the enquiry aside shows the first quote with name and country only')
 build.PAGES['testimonials'] = []
 check('id="guests"' not in build.home() and 'quote--aside' not in build.enquire_page(), 'without testimonials nothing of it is rendered')
-photo = build.TEAM[1].pop('photo')
 about = build.about_page()
-check('member member--text' in about and about.count('class="portrait"') == len(build.TEAM) - 1, 'a member without a photo: no <img>, the text takes the row')
-build.TEAM[1]['photo'] = photo
+check(len(build.TEAM) == 1 and about.count('<article class="member') == about.count('class="portrait"') == 1 and 'class="members"' not in about,
+      'about: the host alone, with no empty grid below')
+build.TEAM.append({'name': 'Ana Sample', 'role': 'Host', 'bio': ['A second host.']})
+about = build.about_page()
+check('class="members"' in about and 'member member--text' in about and 'Ana Sample' in about and about.count('class="portrait"') == 1,
+      'about: a second entry follows the host; without a photo there is no <img>, and the text takes the row')
+build.TEAM.pop()
 juan_photo = build.TEAM[0].pop('photo')
 h2 = build.home()
 check('class="wrap">' in h2.split('id="team"')[1][:60] and 'split-media' not in h2.split('id="team"')[1].split('</section>')[0],
-      'home: without the founder\'s photo the team section has no empty media column')
+      'home: without the host\'s photo the section has no empty media column')
 check('member--lead member--text' in build.about_page(), 'about: the founder without a photo gets the text layout')
 build.TEAM[0]['photo'] = juan_photo
 try:
@@ -527,7 +531,8 @@ with sync_playwright() as pw:
     qs = pg.eval_on_selector_all('.faq-item summary', 'els => els.map(e => e.textContent)')
     check('How fast do you answer?' in qs and 'Why plan the stay through you rather than directly with the hotel?' in qs, 'the new questions are there')
     check('A first proposal within 24 hours' in pg.locator('#faq').evaluate('e => e.textContent'), 'the FAQ promises a first proposal within 24 hours')
-    check(pg.inner_text('.hero-note').startswith('Hosted by Juan Rodrigo Fernandez, a former member of the Argentinian National Ski Team.'), 'the hero note')
+    check(pg.text_content('.hero-note') == 'Your host: Juan Rodrigo Fernandez, German state-certified ski instructor and former member of the '
+          'Argentinian National Ski Team. Hosted in English, Spanish, Portuguese and German.', 'the hero note: the host and the four languages')
     check('By request' not in pg.inner_text('main') and 'Available now' not in pg.inner_text('main'), 'home: no "By request"')
     logo = pg.evaluate('(() => { const i = document.querySelector(".brand img"); return [i.getAttribute("src"), i.naturalWidth > 0, i.getBoundingClientRect().height]; })()')
     check(logo[0] == '/assets/img/brand/wordmark-ink.svg' and logo[1] and 40 < logo[2] < 44, f'the header wordmark is the SVG and renders ({logo})')
@@ -549,7 +554,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/enquire/')
     check('first proposal within 24 hours' in pg.inner_text('.page-head'), 'the enquiry lead promises the answer time')
     pg.goto(BASE + '/about/')
-    check(pg.locator('.member img.portrait').count() == 6 and pg.locator('.member--text').count() == 0, 'about: the six members keep their photos')
+    check(pg.locator('.member').count() == pg.locator('.member img.portrait').count() == 1, 'about: the host alone, with his photo')
 
     # 15. Spanish and Portuguese pages besides the form
     for lang, atenas in (('es', 'Edificio Atenas'), ('pt', 'Edifício Atenas')):

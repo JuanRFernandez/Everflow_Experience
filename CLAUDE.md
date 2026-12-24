@@ -35,7 +35,9 @@ the legal pages' text is German and English in every language.
    a new partner's included, gets its translation in `content/i18n/es.json`, `pt.json` and
    `de.json` in the same pull request, made with DeepL (ES-419, PT-BR, DE; German addresses the
    reader with "Sie"). `scripts/check.py` warns until it has one.
-9. Before every commit: `python scripts/build.py`, then `python scripts/check.py` (it must end with
+9. **One host.** The site shows Juan alone (24.12.2026): no name, photo or bio of anyone else, and "we",
+   never "our team", "our coaches" or "our instructors" (`scripts/check.py` fails on them, in every language).
+10. Before every commit: `python scripts/build.py`, then `python scripts/check.py` (it must end with
    `0 failures`), `ruff check scripts tests` and, for a change a visitor can see, `python tests/run.py`
    (Playwright; `pip install -r requirements-dev.txt`). GitHub Actions runs the same four on every
    pull request.

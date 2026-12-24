@@ -4,7 +4,8 @@
     "eyebrow": "The Alps / 47.42°N, 10.99°E",
     "h1": "From first tracks to fireside.",
     "lead": "Tailor-made ski and mountain trips across the Alps, planned by one host.",
-    "hero_note": "Hosted by Juan Rodrigo Fernandez, a former member of the Argentinian National Ski Team. Our team hosts in English, Spanish and Portuguese.",
+    "hero_note": "Your host: Juan Rodrigo Fernandez, German state-certified ski instructor and former member of the Argentinian National Ski Team.",
+    "hero_languages": "Hosted in English, Spanish, Portuguese and German.",
     "destinations_eyebrow": "Destinations",
     "destinations_h2": "Where do you want to go?",
     "destinations_lead": "{n} places in {m} countries across the Alps, with a hotel or chalet matched to your group.",
@@ -26,8 +27,8 @@
       "guide": "first-week-from-south-america"
     },
     "team_eyebrow": "Who hosts you",
-    "team_h2": "A small team that knows the mountains.",
-    "team_lead": "EverFlow was founded in Germany in 2022 by Juan Rodrigo Fernandez, a former member of the Argentinian National Ski Team. Driven by a passion for skiing, our team hosts in English, Spanish and Portuguese, coordinating with local German-speaking partners."
+    "team_h2": "One host who knows the mountains.",
+    "team_lead": "Juan Rodrigo Fernandez grew up skiing in the Argentine Andes, was a member of the Argentinian National Ski Team and founded EverFlow in Germany in 2022. He plans each trip around one group and works with licensed instructors, guides and local partners."
   },
   "how": {
     "eyebrow": "How it works",
@@ -44,7 +45,7 @@
     "items": [
       ["Where do you operate?", "Across the Alps: in Austria, France, Switzerland, Germany and Italy. And in Las Leñas, in the Argentine Andes, for the southern winter. [See all destinations](/destinations/)."],
       ["What can a trip include?", "Private coaching, hotels and chalets, dining, wellness, guiding and transfers. Every part is optional: some guests come for a single lesson, others for a full week we handle from start to finish."],
-      ["Do you have ski instructors who speak Portuguese?", "Yes. Our team coaches and hosts in Portuguese and Spanish as well as in English, and [the guide for guests from Brazil and Argentina](/guides/first-week-from-south-america/) shows how a first week in the Alps comes together. Tell us in the enquiry which language you prefer."],
+      ["Do you have ski instructors who speak Portuguese?", "Yes. We coach and host in Portuguese and Spanish as well as in English and German, and [the guide for guests from Brazil and Argentina](/guides/first-week-from-south-america/) shows how a first week in the Alps comes together. Tell us in the enquiry which language you prefer."],
       ["Why plan the stay through you rather than directly with the hotel?", "With many of our hotels we work under our own agreements, so the stay usually costs you the same or less than taking it directly at the hotel's list price. And you get the rest with it: we know these mountains and the people who run them, we build the week around your group, and we are there when something needs sorting out."],
       ["What does planning with you cost?", "There is no separate planning fee: your proposal is one plan for the week, stay included. Coaching, guiding and the days we host are part of that proposal."],
       ["Do you show prices?", "No. Every trip is planned for you, so we send a proposal with the costs once we know your dates, your group and what you want to do. A first proposal within 24 hours of your enquiry."],
@@ -54,7 +55,7 @@
       ["Who provides the stay itself?", "EverFlow is your contact before and during the trip. The hotel or the owner provides the stay under its own terms; every stay page says who."],
       ["Do you arrange lift passes, transfers, ski school and equipment?", "Yes, wherever you want them in the plan; in LAAX the lift passes are ready to collect at the ticket desks."],
       ["Do you take beginners and children?", "Yes: coaching runs from first days to race technique, and [the family guide](/guides/ski-week-with-kids/) shows how a week is built around children."],
-      ["Which languages do you host in?", "English, Spanish and Portuguese, with German-speaking instructors and partners across the Alps."]
+      ["Which languages do you host in?", "English, Spanish, Portuguese and German."]
     ]
   },
   "testimonials": [],
@@ -77,8 +78,8 @@
     "how_eyebrow": "How we work",
     "how_h2": "Licensed instructors, trusted partners.",
     "how_text": "We host, plan and coordinate. On the mountain we work with licensed instructors and guides, and with local partners where the rules of a country require it, so the standard is the same in every destination. EverFlow Experience is a member of the German Ski Instructors Association (DSLV).",
-    "team_eyebrow": "Our team",
-    "team_h2": "Who hosts you.",
+    "team_eyebrow": "Your host",
+    "team_h2": "Meet Juan.",
     "credential_alt": "Profi Ski: award of the German Ski Instructors Association (DSLV) for ski schools"
   },
   "enquire": {
@@ -86,18 +87,18 @@
     "description": "Tell us the trip: dates, group, destination. We come back with one clear plan.",
     "eyebrow": "Plan a trip",
     "h1": "Tell us the trip.",
-    "lead": "Fill in what you know. A person on our team reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form opens your own e-mail app or WhatsApp with the message ready to send; nothing is stored on this website. The stays you add to your enquiry are kept only in your browser.",
-    "lead_direct": "Fill in what you know. A person on our team reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form sends your enquiry straight to our team, or opens WhatsApp with the message ready.",
+    "lead": "Fill in what you know. A person reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form opens your own e-mail app or WhatsApp with the message ready to send; nothing is stored on this website. The stays you add to your enquiry are kept only in your browser.",
+    "lead_direct": "Fill in what you know. A person reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form sends your enquiry straight to us, or opens WhatsApp with the message ready.",
     "privacy": "We use your details only to answer your enquiry. See our [privacy policy](/datenschutz.html#enquiry-form)."
   },
   "agents": {
     "h2": "Request a proposal",
     "prices": "We publish no prices: every trip is planned for one group, and the proposal gives the costs once we know the dates, the group and the plan.",
     "how": "Open the enquiry form with the traveller's choices filled in, so the traveller only checks it and sends it. The form sends nothing by itself: it opens the traveller's own e-mail app or WhatsApp with the message ready. Writing to us by e-mail or on WhatsApp works just as well.",
-    "how_direct": "Once the traveller has agreed, send the enquiry straight to us as JSON (below): a person on our team reads it like any other. Or open the enquiry form with the traveller's choices filled in, so the traveller checks it and sends it. Writing to us by e-mail or on WhatsApp works just as well.",
+    "how_direct": "Once the traveller has agreed, send the enquiry straight to us as JSON (below): a person reads it like any other. Or open the enquiry form with the traveller's choices filled in, so the traveller checks it and sends it. Writing to us by e-mail or on WhatsApp works just as well.",
     "post_h2": "Send the enquiry directly",
     "post": "An assistant or agent may send the enquiry itself, with the details the traveller gave and once the traveller has agreed to it: one enquiry per request, as JSON in the data contract v2 below. The website's form sends the same, with two checks of its own (hp and t) that an agent leaves out.",
     "next_h2": "What happens next",
-    "next": "A person on our team reads every enquiry and answers within one working day, often straight away, with a first proposal within 24 hours: one plan that brings the stay, coaching, dining, transfers and experiences together."
+    "next": "A person reads every enquiry and answers within one working day, often straight away, with a first proposal within 24 hours: one plan that brings the stay, coaching, dining, transfers and experiences together."
   }
 }

@@ -26,8 +26,8 @@ and in CI on every pull request.
     Worker's own texts (its answers)), no reserva, no form of pagar/pagamento and
     no comisión/comissão on the Spanish and Portuguese pages, no buchen/Buchung (compounds and
     buchbar, umbuchen included), reservieren, bezahlen/Zahlung, Kaution, Stornierung or Provision on
-    the German pages; no regional brand line; German quotes
-    close with “; names that must never appear on the site do not; nothing calls EverFlow "IATA
+    the German pages; no team, coaches or instructors "of ours" (the site shows its host alone and says
+    "we"); no regional brand line; German quotes close with “; names that must never appear on the site do not; nothing calls EverFlow "IATA
     accredited", in any language and on no page (it has an IATA TIDS code, which is not an accreditation).
  7. This repository is public: nothing of the hotel library is in it (local configuration, extracted
     text, facts files, our notes on a partner's website or offer, the permission register, internal
@@ -90,6 +90,9 @@ BOOKING = re.compile(r'\b(?:pre|re|un|over)?book(?:s|ed|ing|ings)?\b|\b(?:pre|un
                      r'|\b(?:pre|re|un|under|over|post)?(?:pay(?:s|ing|ment|ments|able|ables|ers?|ees?|outs?)?|paid)\b'
                      r'|\bpaypal\b|request has been received', re.I)
 NOT_SAID = re.compile(r'\bcommissions?\b|\bracers?\b', re.I)  # Juan, 19.10.2026: no commissions, no "racers"
+OUR_PEOPLE = re.compile(  # Juan, 24.12.2026: the site shows its host alone and says "we", in every language
+    r'\b(?:our|nuestr[oa]s?|noss[oa]s?|unser(?:e[mnrs]?)?)\s+(?:[\w-]+\s+)?'
+    r'(?:teams?|coach(?:es)?|instructor(?:e?s)?|equipos?|equipes?|instrutor(?:es)?|skilehrer\w*)\b', re.I)
 NOT_SAID_ES_PT = re.compile(  # the same in es/ and pt/: no bookings, no payments (every form of pagar; página,
     # pagoda, pagano and the English "page" of the markup stay out), no commissions
     r'\breserv\w*|\b(?:pre|pré-?)?p[aá]g(?!in|od|an[aoi]|es?\b)\w*|\bcomisi(?:ón|ones)\b|\bcomiss(?:ão|ões)\b', re.I)
@@ -319,6 +322,8 @@ if os.path.isfile(f'{SITE_DIR}/llms.txt'):  # the summary for AI assistants foll
     summary = open(f'{SITE_DIR}/llms.txt', encoding='utf-8').read()
     for m in list(PRICE.finditer(summary)) + list(BOOKING.finditer(summary)) + list(NOT_SAID.finditer(summary)):
         failures.append(f'{SITE_DIR}/llms.txt says "{m.group(0)}"; no prices, bookings, payments or commissions')
+    for m in OUR_PEOPLE.finditer(summary):
+        failures.append(f'{SITE_DIR}/llms.txt says "{m.group(0)}"; the site shows its host alone (say we)')
     for m in ACCREDITED.finditer(summary):
         failures.append(f'{SITE_DIR}/llms.txt says "{m.group(0)}"; EverFlow has an IATA TIDS code, not an IATA accreditation')
     for link in re.findall(r'\]\(https://everflowexperience\.com(/[^)]*)\)', summary):
@@ -427,6 +432,8 @@ for page in PAGES:
             failures.append(f'{page}: says "{m.group(0)}"; the site takes no bookings and no payments (say plan, arrange, enquire)')
         for m in NOT_SAID.finditer(readable):
             failures.append(f'{page}: says "{m.group(0)}"; the site does not mention commissions or racers')
+        for m in OUR_PEOPLE.finditer(readable):
+            failures.append(f'{page}: says "{m.group(0)}"; the site shows its host alone (say we)')
     if rel(page).startswith(('es/', 'pt/')) and page not in LEGAL:  # attributes count: the enquiry form's messages are in one
         for m in NOT_SAID_ES_PT.finditer(html.unescape(CODE.sub(' ', text)) + data):
             failures.append(f'{page}: says "{m.group(0)}"; the site takes no bookings and does not mention commissions')
@@ -466,8 +473,8 @@ else:
         failures.append(f'{CATALOG} is not valid JSON ({err})')
 if catalog is not None:
     said = ' '.join(strings(catalog))
-    for m in list(PRICE.finditer(said)) + list(BOOKING.finditer(said)) + list(NOT_SAID.finditer(said)) + list(ACCREDITED.finditer(said)):
-        failures.append(f'{CATALOG} says "{m.group(0)}"; no prices, bookings, payments or commissions, no "IATA accredited"')
+    for m in list(PRICE.finditer(said)) + list(BOOKING.finditer(said)) + list(NOT_SAID.finditer(said)) + list(ACCREDITED.finditer(said)) + list(OUR_PEOPLE.finditer(said)):
+        failures.append(f'{CATALOG} says "{m.group(0)}"; no prices, bookings, payments or commissions, no "IATA accredited", no team of ours')
     for k in keys(catalog):
         if SALE.search(k):
             failures.append(f'{CATALOG} has "{k}"; no prices or offers')
