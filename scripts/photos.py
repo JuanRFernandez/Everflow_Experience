@@ -16,9 +16,11 @@ photo is logged with its source and crop in photo-sources.json in the library fo
 the repository), and `rebuild` processes them all again from the originals, for instance after
 a change of the sizes or the quality below.
 
-The photos of a folder in SMALL get one more, smaller file (the destinations: 400 px, for the photos
-of the filter Where on Where to stay). `small` writes it for the photos already there, from the
-largest file of each; `site` and `rebuild` write it from the original.
+A photo that also shows small gets one more file, 400 px wide: every photo of a destination (the
+filter Where, the enquiry's "Where to?") and the cover of every stay and of every house of a
+collection (the first photo of each in content/partners.json: the enquiry's "Where to stay").
+`small` writes it for the photos already there, from the largest file of each, so run it once a
+new stay stands in content/partners.json; `site`, `stay` and `rebuild` write it from the original.
 
 `stay`, and `site --partner <slug>` for a photo a partner gave us for a destination page, process the
 photo only when the permission register says `site: yes` and `photos: yes` for that partner (the
@@ -44,7 +46,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 Image.MAX_IMAGE_PIXELS = 400_000_000  # the partners' originals reach 200 megapixels; the decompression-bomb guard stays on
 WIDTHS = (800, 1600, 2400)
-SMALL = {'assets/img/destinations/': 400}  # folders whose photos also show small (the filter Where): one file more
+SMALL = 400  # the width of the one file more for a photo that also shows small (shows_small)
 QUALITIES = (84, 80, 76, 72)            # tried in this order until the file fits its limit
 
 
@@ -149,8 +151,7 @@ def process(source, base, widths, aspect=None, focus=(0.5, 0.5)):
         if re.fullmatch(re.escape(stem) + r'-\d+\.webp', os.path.basename(old)):  # the base's own sizes, not laax-snowpark-*
             os.remove(old)
     out = []
-    small = small_width(base)
-    for width in ([small] if small and small < widths[0] else []) + list(widths):  # the small file first, if any
+    for width in ([SMALL] if shows_small(base) and SMALL < widths[0] else []) + list(widths):  # the small file first, if any
         if width in widths and widths.index(width) and img.width <= widths[widths.index(width) - 1] * 1.1:
             break  # the original is hardly wider than the previous file: a larger one would add nothing (1920 px originals get one)
         target = os.path.join(ROOT, f'{base}-{width}.webp')
@@ -160,29 +161,36 @@ def process(source, base, widths, aspect=None, focus=(0.5, 0.5)):
         print('wrote', line.replace(os.sep, '/'))
 
 
-def small_width(base):
-    """The width of the small file for a photo in one of the SMALL folders, else None."""
+def covers():
+    """The cover of every stay and of every house of a collection: the first photo of each in content/partners.json."""
+    with open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8') as f:
+        partners = json.load(f)
+    return {f'assets/img/stays/{p["slug"]}/{x["photos"][0]["name"]}' for p in partners for x in [p] + p.get('residences', []) if x.get('photos')}
+
+
+def shows_small(base):
+    """True for a photo that also shows small: a destination's, or the cover of a stay or a house."""
     base = base.replace(os.sep, '/')
-    return next((w for folder, w in SMALL.items() if base.startswith(folder)), None)
+    return base.startswith('assets/img/destinations/') or base in covers()
 
 
-def small(folder):
-    """Write the small file of every photo in a SMALL folder from its largest file (a photo already processed)."""
-    folder = folder.replace(os.sep, '/').rstrip('/') + '/'
-    width = small_width(folder)
-    if not width:
-        fail(f'{folder} is not one of the folders in SMALL: {", ".join(SMALL)}')
+def small(folder=''):
+    """Write the small file of every photo that shows small (in `folder`), from its largest file (a photo already processed)."""
+    folder = folder.replace(os.sep, '/')
     files = {}
-    for path in glob.glob(os.path.join(ROOT, folder, '*.webp')):
-        m = re.fullmatch(r'(.+)-(\d+)\.webp', os.path.basename(path))
-        if m and int(m.group(2)) != width:
+    for path in glob.glob(os.path.join(ROOT, 'assets/img/**/*.webp'), recursive=True):
+        m = re.fullmatch(r'(.+)-(\d+)\.webp', os.path.relpath(path, ROOT).replace(os.sep, '/'))
+        if m and int(m.group(2)) != SMALL and m.group(1).startswith(folder):
             files.setdefault(m.group(1), []).append((int(m.group(2)), path))
-    for stem, sizes in sorted(files.items()):
-        largest = max(sizes)[1]
+    wanted = [base for base in sorted(files) if shows_small(base)]
+    if not wanted:
+        fail(f'no photo that shows small starts with "{folder}" (a destination\'s, or the cover of a stay or a house)')
+    for base in wanted:
+        largest = max(files[base])[1]
         with Image.open(largest) as im:
             im.load()
-            size, nbytes, q = save_webp(im.convert('RGB'), os.path.join(ROOT, folder, f'{stem}-{width}.webp'), width)
-        print(f'wrote {folder}{stem}-{width}.webp  {size[0]}x{size[1]}  q{q}  {nbytes // 1024} KB  (from {os.path.basename(largest)})')
+            size, nbytes, q = save_webp(im.convert('RGB'), os.path.join(ROOT, f'{base}-{SMALL}.webp'), SMALL)
+        print(f'wrote {base}-{SMALL}.webp  {size[0]}x{size[1]}  q{q}  {nbytes // 1024} KB  (from {os.path.basename(largest)})')
 
 
 def log_path():
@@ -306,7 +314,7 @@ def main(argv):
                 entry['widths'] = list(WIDTHS)
             run(base, entry)
     elif argv[0] == 'small':
-        small(args[0] if args else next(iter(SMALL)))
+        small(args[0] if args else '')
     elif argv[0] == 'brand':
         brand()
     else:

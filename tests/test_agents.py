@@ -84,8 +84,8 @@ check('A person reads every enquiry' in nxt and 'within one working day' in nxt 
       'llms.txt: what happens next (a person reads it, one working day, a first proposal within 24 hours)')
 for lang, said in (('', 'A person reads every enquiry'), ('es/', 'Una persona lee cada consulta'),
                    ('pt/', 'Uma pessoa lê cada consulta'), ('de/', 'Jede Anfrage liest ein Mensch')):
-    lead = re.search(r'<p class="lead">(.*?)</p>', read(lang + 'enquire/index.html'), re.S)
-    check(lead and said in html.unescape(lead.group(1)), f'/{lang}enquire/ says it too, so llms.txt says no more than the site ("{said}")')
+    faq = re.findall(r'<details class="faq-item">(.*?)</details>', read(lang + 'index.html'), re.S)
+    check(any(said in html.unescape(x) for x in faq), f'/{lang}: the questions on the home page say it too, so llms.txt says no more than the site ("{said}")')
 example = re.search(r'A link fills the form in: `([^`]+)`', ask)
 check(example and example.group(1) == build.SITE['url'] + build.ENQUIRY_EXAMPLE, 'llms.txt shows the example link')
 check('Disallow: /api/' not in read('robots.txt'), 'robots.txt leaves /api/ open')
@@ -197,6 +197,9 @@ with sync_playwright() as pw:
     def ticked(name):
         return pg.eval_on_selector_all(f'#enquiry input[name="{name}"]:checked', 'els => els.map(e => e.value)')
 
+    def places():  # the places ticked, without their countries, which come along
+        return sorted(x for x in ticked('destination') if x in build.PLACE)
+
     r = pg.request.get(BASE + '/llms.txt')
     found = re.search(r'\[The catalog\]\(https://everflowexperience\.com(/[^)]+)\)', r.text())
     r = pg.request.get(BASE + (found.group(1) if found else '/api/catalog.json'))
@@ -205,7 +208,7 @@ with sync_playwright() as pw:
 
     # the example of llms.txt, sent
     pg.goto(BASE + build.ENQUIRY_EXAMPLE + '#name=Ana&email=ana%40example.org')
-    check(sorted(ticked('destination')) == ['megeve', 'zermatt'] and ticked('type') == ['chalet'] and ticked('interest') == ['ski-coaching']
+    check(places() == ['megeve', 'zermatt'] and ticked('type') == ['chalet'] and ticked('interest') == ['ski-coaching']
           and pg.input_value('#f-adults') == '2' and pg.input_value('#f-dates') == 'late February', 'the example link of llms.txt arrives with all its choices')
     check("Zermatt: we'll propose stays that fit." in pg.inner_text('[data-stay-note]'), 'and Zermatt, without a stay listed, gets "we\'ll propose stays that fit"')
     sent = len(mailtos)
@@ -228,11 +231,10 @@ with sync_playwright() as pw:
              + f'&interest={interest["slug"]}&date_from={YEAR}-02-13&date_to={YEAR}-02-20&adults=4&children=2&rooms=3&reply=whatsapp')
     contact = '#name=Ana%20Silva&email=ana%40example.org&phone=%2B55%2011%205555%200100&ages=6%2C%209&message=First%20week%20in%20the%20Alps'
     pg.goto(f'{BASE}/pt/enquire/?{query}{contact}')
-    check(sorted(ticked('destination')) == sorted(d['slug'] for d in dest) and ticked('type') == ['chalet'] and ticked('stay') == [stay['slug']]
+    check(places() == sorted(d['slug'] for d in dest) and ticked('type') == ['chalet'] and ticked('stay') == [stay['slug']]
           and sorted(ticked('house')) == sorted(two) and ticked('interest') == [interest['slug']] and ticked('reply') == ['whatsapp'],
           f'/pt/enquire/: the link from the catalog ticks {", ".join(d["slug"] for d in dest)}, chalet, {stay["slug"]} with two houses, {interest["slug"]}, WhatsApp')
-    check(pg.get_attribute(f'[aria-controls="houses-{stay["slug"]}"]', 'aria-expanded') == 'true' and pg.is_visible(f'#houses-{stay["slug"]}'),
-          'the houses of the collection show, open')
+    check(all(n in pg.inner_text(f'[data-stay-card]:has(#s-{stay["slug"]})') for n in two), 'the card of the collection names the two houses')
     check(pg.input_value('#f-name') == 'Ana Silva' and pg.input_value('#f-email') == 'ana@example.org' and pg.input_value('#f-phone') == '+55 11 5555 0100'
           and pg.input_value('#f-ages') == '6, 9' and pg.input_value('#f-message') == 'First week in the Alps',
           'the contact after # fills name, e-mail, phone, ages and note')

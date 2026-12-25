@@ -24,6 +24,7 @@ HOUSE = COLL['residences'][0]['name']
 WHOLE = [p for p in PARTNERS if p.get('residences')][1]                 # another collection, kept as a whole
 OTHER_HOTEL = next(p for p in HOTELS if p['place'] != HOTEL['place'])
 SEVEN = HOTELS[:7]                                                       # six for a full list, and one more
+STAY_TITLE = '.step-pair:has(#g-stay) > .step-title'                     # "Where to stay" on the form
 
 
 def ticked_house(pg, name):
@@ -32,6 +33,16 @@ def ticked_house(pg, name):
 
 def house_label(pg, name):
     return 'label[for="' + pg.evaluate('n => [...document.querySelectorAll("input[name=house]")].find(i => i.value === n).id', name) + '"]'
+
+
+def click_house(pg, name):
+    """A house ticked or unticked as a visitor does it: the card of its collection opens the houses over the form, the
+    house is clicked there, "Done" closes them. A notice moves in there and speaks a moment later: wait for it."""
+    sheet = pg.evaluate('n => [...document.querySelectorAll("input[name=house]")].find(i => i.value === n).closest("dialog").id', name)
+    pg.click(f'[data-opens="{sheet}"]')
+    pg.click(house_label(pg, name))
+    pg.wait_for_timeout(100)
+    pg.click(f'#{sheet} .filter-sheet-foot [data-sheet-close]')
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -200,9 +211,8 @@ check('if you keep a list of stays, it remains in your browser (see section 3.2)
 check('which stays on the form came from the link and which from your list (see section 3.2)' in privacy
       and 'welche Unterkünfte im Formular über den Link und welche aus Ihrer Liste stammen (siehe Abschnitt 3.2)' in privacy,
       "privacy 3.4 (EN, DE): the history entry's note of where the stays came from")
-check('The stays you add to your enquiry are kept only in your browser.' in enquire
-      and 'Los alojamientos que agregues a tu consulta se guardan únicamente en tu navegador.' in html('es/enquire/index.html'),
-      'the enquiry page says where the list is kept (EN, ES)')
+check('href="/datenschutz.html#enquiry-form"' in enquire and 'href="/es/datenschutz.html#enquiry-form"' in html('es/enquire/index.html'),
+      'the enquiry page leads to that section (EN, ES)')
 
 with sync_playwright() as pw:
     channel = os.environ.get('BROWSER_CHANNEL', 'chrome') or None
@@ -345,7 +355,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/enquire/')
     check(pg.is_checked(f'#s-{HOTEL["slug"]}') and pg.is_checked(f'#s-{COLL["slug"]}') and ticked_house(pg, HOUSE)
           and pg.is_checked(f'#s-{WHOLE["slug"]}'), 'the enquiry: the hotel, the house with its collection, the whole collection')
-    check(pg.get_attribute(f'[aria-controls="houses-{COLL["slug"]}"]', 'aria-expanded') == 'true', 'the houses of the collection are open')
+    check(pg.inner_text(f'[data-stay-card]:has(#s-{COLL["slug"]}) [data-houses]') == HOUSE, 'the card of the collection names the house')
     check(all(pg.is_checked(f'#d-{p["place"]}') for p in (HOTEL, COLL, WHOLE)), 'their destinations are ticked')
     check(not any(ticked_house(pg, r['name']) for r in WHOLE['residences']), 'no house of the whole collection')
     check(note_of(pg) == 'From your list: 3 stays.', f'the note: "{note_of(pg)}"')
@@ -355,7 +365,7 @@ with sync_playwright() as pw:
     pg.click(f'label[for="s-{WHOLE["slug"]}"]')
     check(stays_of(pg) == as_set([{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}]), f'unticked on the form: out of the list ({stays_of(pg)})')
     check(pg.inner_text('[data-list-count]') == '2' and note_of(pg) == 'From your list: 2 stays.', 'the header and the note follow the form')
-    pg.click(house_label(pg, second))
+    click_house(pg, second)
     check({'stay': COLL['slug'], 'house': second} in stored(pg)['stays'] and pg.inner_text('[data-list-count]') == '3'
           and note_of(pg) == 'From your list: 3 stays.', 'a house ticked on the form joins the list')
 
@@ -365,7 +375,7 @@ with sync_playwright() as pw:
     check(pg.input_value('#f-name') == 'Ana' and pg.url.endswith('#g-stay')
           and pg.locator('[data-list-link]').get_attribute('aria-current') == 'page',
           'on the enquiry page the header link leads to Where to stay and loses nothing typed')
-    check(still(pg) and until(pg, lambda: in_view(pg, '#g-stay > legend'), 2), 'Where to stay then shows below the header, its heading in view')
+    check(still(pg) and until(pg, lambda: in_view(pg, STAY_TITLE), 2), 'Where to stay then shows below the header, its heading in view')
 
     # ---- what the form does with a full list: the seventh is refused there too, as on the buttons
     put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
@@ -397,12 +407,11 @@ with sync_playwright() as pw:
     put(pg, [{'stay': p['slug']} for p in SEVEN[:6]], days_ago=2)
     before = stored(pg)
     pg.goto(BASE + f'/enquire/?stay={COLL["slug"]}')
-    pg.click(f'[aria-controls="houses-{COLL["slug"]}"]')
-    pg.click(house_label(pg, HOUSE))
+    click_house(pg, HOUSE)
     check(ticked_house(pg, HOUSE) and pg.is_checked(f'#s-{COLL["slug"]}') and stored(pg) == before and pg.inner_text('[data-list-status]') == ''
           and until(pg, lambda: 'house=' + quote(HOUSE) in pg.url),
           "a full list and a link to a whole collection: one of its houses ticked on the form narrows the link's choice; the list keeps its six")
-    pg.click(house_label(pg, second))
+    click_house(pg, second)
     check(not ticked_house(pg, second) and ticked_house(pg, HOUSE) and stored(pg) == before
           and pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.',
           'a second house of it would need room in the list: refused, as on the buttons')
@@ -411,9 +420,9 @@ with sync_playwright() as pw:
 
     def refused_again(one, another, when):
         """The one house unticked, another ticked in its place, then the first ticked again: refused, as without a reload."""
-        pg.click(house_label(pg, one))
-        pg.click(house_label(pg, another))
-        pg.click(house_label(pg, one))
+        click_house(pg, one)
+        click_house(pg, another)
+        click_house(pg, one)
         check(ticked_house(pg, another) and not ticked_house(pg, one) and stored(pg) == before
               and pg.inner_text('[data-list-status]') == 'Your enquiry holds at most 6 stays. Remove one first.',
               f'{when}: the one house unticked, another ticked in its place, then the first again: refused (a house taken this '
@@ -434,9 +443,9 @@ with sync_playwright() as pw:
         if not ticked_house(pg, HOUSE):  # not even there to begin with: its list of houses is closed, nothing to click
             check(False, what + ': the house is not ticked to begin with')
             return
-        pg.click(house_label(pg, HOUSE))
+        click_house(pg, HOUSE)
         gone = not ticked_house(pg, HOUSE) and until(pg, lambda: 'house=' + quote(HOUSE) not in pg.url)
-        pg.click(house_label(pg, HOUSE))
+        click_house(pg, HOUSE)
         check(gone and ticked_house(pg, HOUSE) and stored(pg) == before and pg.inner_text('[data-list-status]') == ''
               and until(pg, lambda: 'house=' + quote(HOUSE) in pg.url), what)  # the history entry written
 
@@ -452,7 +461,7 @@ with sync_playwright() as pw:
     # ---- the last house of a collection unticked on the form: the form asks for the whole collection, so the list does
     put(pg, [{'stay': COLL['slug'], 'house': HOUSE}, {'stay': HOTEL['slug']}])
     pg.goto(BASE + '/enquire/')
-    pg.click(house_label(pg, HOUSE))
+    click_house(pg, HOUSE)
     check(stays_of(pg) == as_set([{'stay': COLL['slug']}, {'stay': HOTEL['slug']}]) and pg.is_checked(f'#s-{COLL["slug"]}')
           and pg.inner_text('[data-list-count]') == '2' and note_of(pg) == 'From your list: 2 stays.',
           'the last house of a collection unticked on the form: the collection, still ticked, is kept whole in the list')
@@ -617,8 +626,8 @@ with sync_playwright() as pw:
           and all(pg.is_checked(f'#d-{d}') for d in sent['destinations']),
           f'the form shows what was sent: the stay kept meanwhile and its destination are unticked ({checked_stays(pg)})')
     trip = pg.evaluate('() => ["where", "stay"].map(k => document.querySelector("[data-trip-" + k + "]").textContent)')
-    sent_places = {pg.text_content(f'label[for="d-{d}"]').strip() for d in sent['destinations']}
-    sent_stays = {pg.text_content(f'label[for="s-{s}"]').strip() for s in (HOTEL['slug'], WHOLE['slug'])}
+    sent_places = {pg.get_attribute(f'#d-{d}', 'data-name') for d in sent['destinations']}
+    sent_stays = {pg.get_attribute(f'#s-{s}', 'data-name') for s in (HOTEL['slug'], WHOLE['slug'])}
     check(set(trip[0].split(', ')) == sent_places and set(trip[1].split('; ')) == sent_stays, f'"Your trip so far" shows what was sent too ({trip})')
     check(pg.get_attribute('[data-list-link]', 'href') == '/enquire/', 'the header link now opens a new enquiry')
     other.goto(BASE + f'/stay/{fourth["slug"]}/')
@@ -771,6 +780,7 @@ with sync_playwright() as pw:
         put(p, [{'stay': HOTEL['slug']}, {'stay': WHOLE['slug']}])
         p.goto(BASE + '/enquire/')
         p.fill('#f-name', 'Ana')
+        p.locator('#f-name').blur()  # as a click on a link does: a page left with the cursor in a field, Chrome now and then does not keep
         until(p, lambda: 'stay=' in p.url)
         p.goto(BASE + f'/stay/{OTHER_HOTEL["slug"]}/')
         p.locator(f'.page-head {keep(OTHER_HOTEL["slug"])}').click()   # added elsewhere
@@ -900,7 +910,7 @@ with sync_playwright() as pw:
     pg.click('[data-list-link]')
     check(pg.get_attribute('.menu-toggle', 'aria-expanded') == 'false' and pg.locator('.site-header.is-open').count() == 0
           and pg.url.endswith('#g-stay'), "390 px, menu open: the list's link closes the menu and leads to Where to stay")
-    check(still(pg) and until(pg, lambda: in_view(pg, '#g-stay > legend'), 2), '390 px: Where to stay shows below the header, nothing over it')
+    check(still(pg) and until(pg, lambda: in_view(pg, STAY_TITLE), 2), '390 px: Where to stay shows below the header, nothing over it')
     ctx.close()
 
     # ---- on a phone the count stays in view beside the menu, and nothing overflows

@@ -68,6 +68,12 @@ def policy(text):
     return html.unescape(m.group(1)) if m else ''
 
 
+def privacy_line(form):
+    """The line under the buttons of the form, as it reads: what happens on a click, what the details are for."""
+    m = re.search(r'<p class="small">((?:(?!</p>).)*<a href="[^"]*datenschutz\.html#(?:enquiry-form|anfrageformular)">(?:(?!</p>).)*)</p>', form)
+    return html.unescape(re.sub(r'<[^>]+>', '', m.group(1))) if m else ''
+
+
 def built(point):
     """The pages, llms.txt and the catalog as the build writes them, with the form's endpoint set to `point` ('': off),
     whatever content/site.json says."""
@@ -97,12 +103,17 @@ named = sorted(p for p, text in off.items() if 'api.everflowexperience.com' in t
 check(not named, f'off: no page, no llms.txt and no catalog names the Worker ({named[:3]})')
 pages = [p for p in off if p.endswith('.html')]
 check(all("connect-src 'self';" in policy(off[p]) for p in pages), f'off: every page may connect to the site only ({len(pages)} pages)')
+opens = {'': 'Your e-mail app or WhatsApp opens with the message ready. We use your details only to answer you: ',
+         'es/': 'Se abre tu aplicación de correo o WhatsApp con el mensaje listo. Usamos tus datos solo para responderte: ',
+         'pt/': 'Seu aplicativo de e-mail ou o WhatsApp abre com a mensagem pronta. Usamos seus dados apenas para responder a você: ',
+         'de/': 'Ihre E-Mail-App oder WhatsApp öffnet sich mit der fertigen Nachricht. Wir verwenden Ihre Daten nur, um Ihnen zu antworten: '}
 for lang in LANG_DIRS:
     form = off[lang + 'enquire/index.html']
     check('data-endpoint' not in form and 'name="hp"' not in form and 'id="mail-instead"' not in form and 'id="wa-instead"' not in form
           and 'maxlength="3000"' not in form and 'maxlength="128"' not in form and 'id="g-stay-error"' not in form
           and 'aria-describedby="g-destination-error"' not in form and 'aria-describedby="g-stay-error"' not in form,
           f'off: /{lang}enquire/ opens the e-mail app as before (no endpoint, no hidden field, no limits or group errors of the spreadsheet)')
+    check(privacy_line(form).startswith(opens[lang]), f'off: /{lang}enquire/ says under the buttons that an app opens, and what the details are for ({privacy_line(form)[:80]})')
 check('## Send the enquiry directly' not in off['llms.txt'] and 'post' not in json.loads(off['api/catalog.json'])['enquiry'],
       'off: llms.txt and the catalog offer the form link only')
 for lang in ('', 'de/'):
@@ -215,19 +226,17 @@ for path, text in out.items():
     with open(full, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
 
-for lang, send, wa, lead in (('', 'Send enquiry', 'Continue on WhatsApp', 'The form sends your enquiry straight to us'),
-                             ('es/', 'Enviar consulta', 'Continuar en WhatsApp', 'El formulario nos envía tu consulta directamente'),
-                             ('pt/', 'Enviar consulta', 'Continuar no WhatsApp', 'O formulário nos envia sua consulta diretamente'),
-                             ('de/', 'Anfrage senden', 'Weiter auf WhatsApp', 'Das Formular sendet Ihre Anfrage direkt an uns')):
+for lang, send, wa in (('', 'Send enquiry', 'Continue on WhatsApp'), ('es/', 'Enviar consulta', 'Continuar en WhatsApp'),
+                       ('pt/', 'Enviar consulta', 'Continuar no WhatsApp'), ('de/', 'Anfrage senden', 'Weiter auf WhatsApp')):
     form = out[lang + 'enquire/index.html']
     check(f'data-endpoint="{ENDPOINT}"' in form and f'type="submit">{send}</button>' in form and f'id="send-whatsapp">{wa}</button>' in form
-          and lead in html.unescape(form) and 'nothing is stored' not in form
+          and privacy_line(form) == privacy_line(off[lang + 'enquire/index.html']).split('. ', 1)[1]
           and re.search(r'<label for="f-hp">[^<]+</label><input id="f-hp" name="hp" type="text" tabindex="-1"', form)
           and 'id="mail-instead" href="mailto:' in form and f'id="wa-instead" href="https://wa.me/{WA}"' in form,
-          f'on: /{lang}enquire/ sends to the Worker ("{send}", "{wa}", the lead says so); e-mail and WhatsApp stand ready')
+          f'on: /{lang}enquire/ sends to the Worker ("{send}", "{wa}"); e-mail and WhatsApp stand ready, and the line under the buttons no longer says that an app opens')
     check(all(f'name="{n}" type="{t}" maxlength="{m}"' in form for n, t, m in (('name', 'text', 100), ('email', 'email', 254),
                                                                                  ('phone', 'tel', 40), ('dates', 'text', 128), ('ages', 'text', 60)))
-          and 'rows="5" maxlength="3000"' in form and 'id="g-destination-error"' in form and 'id="g-stay-error"' in form,
+          and 'rows="3" maxlength="3000"' in form and 'id="g-destination-error"' in form and 'id="g-stay-error"' in form,
           f'on: /{lang}enquire/ takes what the spreadsheet takes')
     check('id="g-destination" aria-describedby="g-destination-error"' in form and 'id="g-stay" aria-describedby="g-stay-error"' in form,
           f'on: /{lang}enquire/: the destinations and the stays name their own error, read with the group')
@@ -695,14 +704,14 @@ with sync_playwright() as pw:
           f'the event says which stays and destinations were sent ({pg.evaluate("window.sentDetail")})')
     check(not console and not errors, f'no script or policy error while sending ({(console + errors)[:2]})')
 
-    # a country opened, no place of it chosen: the country is sent as a whole
+    # a country chosen, no place of it: the country is sent as a whole
     open_form('/enquire/')
-    pg.click('[aria-controls="d-country-switzerland"]')
+    pg.click('label[for="d-switzerland"]')
     before = len(posts())
     pg.click(SUBMIT)
     sent = taken(before)
     check(sent.get('destinations') == ['switzerland'] and pg.evaluate('window.sentDetail') == {'stays': [], 'destinations': ['switzerland']},
-          f'a country opened, no place chosen: the country is sent ({sent.get("destinations")})')
+          f'a country chosen, no place of it: the country is sent ({sent.get("destinations")})')
 
     # Portuguese, WhatsApp, a collection's houses
     two = [h['name'] for h in coll['houses'][:2]]
@@ -881,7 +890,7 @@ with sync_playwright() as pw:
     pg.fill('#f-message', 'Two weeks in March')
     check(grown == NOT_SENT + ' ' + LONG and status_line() == NOT_SENT,
           'after a failure, a note made too long for an e-mail app: the page says so, and no more once the note is short again')
-    pg.click('[aria-controls="d-country-switzerland"]')
+    pg.click('label[for="d-switzerland"]')
     pg.check('#d-zermatt')
     copy, mail, wa = pg.input_value('#f-copy'), unquote(pg.get_attribute('#mail-instead', 'href')), unquote(pg.get_attribute('#wa-instead', 'href'))
     check(all('Two weeks in March' in x and 'Zermatt' in x for x in (copy, mail, wa)),

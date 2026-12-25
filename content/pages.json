@@ -49,7 +49,7 @@
       ["Why plan the stay through you rather than directly with the hotel?", "With many of our hotels we work under our own agreements, so the stay usually costs you the same or less than taking it directly at the hotel's list price. And you get the rest with it: we know these mountains and the people who run them, we build the week around your group, and we are there when something needs sorting out."],
       ["What does planning with you cost?", "There is no separate planning fee: your proposal is one plan for the week, stay included. Coaching, guiding and the days we host are part of that proposal."],
       ["Do you show prices?", "No. Every trip is planned for you, so we send a proposal with the costs once we know your dates, your group and what you want to do. A first proposal within 24 hours of your enquiry."],
-      ["How fast do you answer?", "Within one working day, often straight away. A first proposal within 24 hours."],
+      ["How fast do you answer?", "A person reads every enquiry and answers within one working day, often straight away. A first proposal within 24 hours."],
       ["Do I need a finished plan to get in touch?", "No. Start with whatever you know, a date, a group or an idea of the day, and we come back with the questions that matter and one clear proposal."],
       ["How far ahead should I write?", "As early as you can for February and Easter, when the good houses go first; a week outside the holidays can come together at short notice."],
       ["Who provides the stay itself?", "EverFlow is your contact before and during the trip. The hotel or the owner provides the stay under its own terms; every stay page says who."],
@@ -87,9 +87,9 @@
     "description": "Tell us the trip: dates, group, destination. We come back with one clear plan.",
     "eyebrow": "Plan a trip",
     "h1": "Tell us the trip.",
-    "lead": "Fill in what you know. A person reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form opens your own e-mail app or WhatsApp with the message ready to send; nothing is stored on this website. The stays you add to your enquiry are kept only in your browser.",
-    "lead_direct": "Fill in what you know. A person reads every enquiry and answers within one working day, often straight away, and you have a first proposal within 24 hours. The form sends your enquiry straight to us, or opens WhatsApp with the message ready.",
-    "privacy": "We use your details only to answer your enquiry. See our [privacy policy](/datenschutz.html#enquiry-form)."
+    "lead": "A minute now, a first proposal within 24 hours.",
+    "privacy": "Your e-mail app or WhatsApp opens with the message ready. We use your details only to answer you: [privacy policy](/datenschutz.html#enquiry-form).",
+    "privacy_direct": "We use your details only to answer you: [privacy policy](/datenschutz.html#enquiry-form)."
   },
   "agents": {
     "h2": "Request a proposal",

@@ -118,7 +118,8 @@ with sync_playwright() as pw:
     pg.click('#stay-grid > .card:not([hidden]) .card-enquire')
     pg.wait_for_url('**/enquire/**')
     ticked = pg.eval_on_selector_all('#enquiry input:checked', 'els => els.filter(e => e.type === "checkbox").map(e => e.name + "=" + e.value)')
-    check(ticked == ['destination=las-lenas', 'type=apartment', 'stay=apartments-las-lenas'], f'the enquiry is pre-filled: Las Leñas, apartment, the apartments ({ticked})')
+    check(ticked == ['destination=argentina', 'destination=las-lenas', 'type=apartment', 'stay=apartments-las-lenas'],
+          f'the enquiry is pre-filled: Las Leñas with its country, apartment, the apartments ({ticked})')
 
     # ---- the stay page
     pg.goto(BASE + '/stay/apartments-las-lenas/')

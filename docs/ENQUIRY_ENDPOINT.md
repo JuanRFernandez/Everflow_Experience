@@ -106,9 +106,11 @@ The first steps are done in a terminal, in this repository, with our Cloudflare 
      - 9: enquiries are deleted 12 months after the last contact.
    - `tests/test_enquiry.py` and `tests/test_agents.py` test the e-mail flow and assume the endpoint is off. The same
      pull request adapts them.
-   - Once the visitor's list ("Add to my enquiry") is in: so far only the texts without the endpoint say where the
-     list is kept (the enquiry page's `lead`, and 3.4). `lead_direct` (in ES, PT and DE too) and the endpoint's part
-     of 3.4 get that sentence as well, and `tests/test_shortlist.py`, which checks it, follows.
+   - The line under the form's buttons changes by itself: `privacy` in `content/pages.json` says that the e-mail app
+     or WhatsApp opens, `privacy_direct` only what the details are for.
+   - Once the visitor's list ("Add to my enquiry") is in: so far only 3.4 without the endpoint says where the list is
+     kept. The endpoint's part of 3.4 gets that sentence as well, and `tests/test_shortlist.py`, which checks it,
+     follows.
    - Then `python scripts/build.py`, `python scripts/check.py`, `python tests/run.py` and screenshots.
 
    From then on the buttons read "Send enquiry" and "Continue on WhatsApp". Only the enquiry pages may connect to

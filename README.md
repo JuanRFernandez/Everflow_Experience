@@ -66,7 +66,8 @@ the sources, `_site/` is the build.
 6. For a change a visitor can see: `python tests/run.py` (Chrome; with `BROWSER_CHANNEL` set to
    nothing it uses the bundled Chromium, as in CI). `tests/test_enquiry.py` covers the enquiry form
    (its choices, the link in and out, every enquiry link of the site, the checks, the message in
-   four languages, time zones, no script, the six questions and "Your trip so far"),
+   four languages, time zones, no script, the four steps, the stays that open over it and "Your
+   trip so far"),
    `test_guides.py` the guides in three languages, `test_stay.py` "Where to stay" (the order, the
    filters and their address, the phone's sheet, "Show more stays"), `test_review.py` menu,
    galleries, map and the form's messages, `test_lenas.py` Las Leñas, `test_agents.py` what an AI
@@ -90,10 +91,12 @@ A destination's photo is freely licensed (`credit`, `license`, `source_url`, `li
 `content/destinations.json`) or given by a partner whose register line allows photos: then it is
 made with `photos.py site <original> assets/img/destinations/<name> --partner <slug>` (which asks the
 register), names the partner (`"partner": "<slug>"`) and carries the partner's `credit`, with no licence.
-A destination's photo also gets a 400 px file for the filter Where on "Where to stay" and the
-question "Where to?" of the enquiry form: `site` and `rebuild` write it, `photos.py small` writes it
-for the photos already there. Both show every place with its photo (the build stops when one has
-none); there the photos of a country share one credit line under them ("Photos: …").
+A photo that also shows small gets one more file, 400 px wide: a destination's (the filter Where on
+"Where to stay", the question "Where to?" of the enquiry form) and the cover of every stay and of every
+house of a collection (the small cards of the form). `site`, `stay` and `rebuild` write it; for a new
+stay run `photos.py small` once it stands in `content/partners.json` (the build stops while one is
+missing, and when a destination has no photo). Where the photos of a country's destinations show small,
+they share one credit line under them ("Photos: …"); a stay's small photo carries its own.
 The wordmark: `uv run --with pillow python scripts/photos.py brand` colours `brand/everflow-wordmark.svg`
 for the header and the footer and cuts the icons from the PNG.
 
@@ -128,32 +131,37 @@ stay shows. Every stay has a button that opens the enquiry with the stay filled 
 (`/enquire/?destination=…&stay=…&house=…&type=…`).
 
 **The country first.** The filter Where and the question "Where to?" of the enquiry form start with a
-button per country, with its flag and what it holds ("13 stays", "4 places"), which opens the photos of
-its places, one country at a time (`by_country()` in `scripts/build.py`, `byCountry()` in
-`assets/js/everflow.js`). What counts are the boxes ticked, in whichever country; while none is ticked,
-the open country counts as a whole, as the box under its photos does ("Anywhere in Austria"). So one
-click chooses a country, a second one closes it and lets it go, and a look at another country adds
-nothing to the places already chosen. In both links a country's slug is a value like a place's
-(`place=austria`, `destination=austria,megeve`). The left and right arrows go from country to country.
-No photo is loaded until its country is opened; without the script every country shows its places.
-A new country needs its `lead` and its `anywhere` in `content/destinations.json`, its flag in `FLAGS`
-and its ISO code in `COUNTRY_CODE` (both in `scripts/build.py`).
+tile per country, with its flag and what it holds ("13 stays", "4 places"; `by_country()` in
+`scripts/build.py`, `byCountry()` in `assets/js/everflow.js`). A tile is a checkbox. Ticked, it shows
+the photos of its places and stands for the whole country until one of them is ticked, which narrows
+it; let go, it takes the places ticked in it along. Several countries can be ticked. In both links a
+country's slug is a value like a place's (`place=austria`, `destination=austria,megeve`). No photo is
+loaded until its country is ticked; without the script every country shows its places. A new country
+needs its `lead` in `content/destinations.json`, its flag in `FLAGS` and its ISO code in `COUNTRY_CODE`
+(both in `scripts/build.py`).
 
 The enquiry form is built from the same content, as choices a person or an AI agent can read: each
 option is a checkbox whose `name` is the key and whose `value` is the slug in `content/` (for a
-house, its name). It asks six numbered questions: Where to?, What kind of stay?, Where to stay,
-What would you like to do?, When and who, Your details. "Where to?" has every destination, with or
-without a stay of ours, under its country, then "Not sure yet: advise me". The message and the
-address name the destinations in the order of the page. "Your trip so far" repeats the choices:
-beside the questions from 56rem on, where it stays in view while the visitor scrolls; on a phone
-after the questions, before the send buttons. The script fills it, so without the script it stays
-hidden. "Or write to us directly" (e-mail, WhatsApp, Instagram) and "Start with whatever you know"
-follow below the form. A type that the chosen destinations lack stays open, marked "on request",
-under a line on what we work with there. "Where to stay" lists the stays of the chosen destinations
-and types (or all of them, after "Show all"), and a chosen collection offers its houses. A
-destination without a listed stay gets "we'll propose stays that fit". Only name and e-mail are
-required; a reply on WhatsApp makes the phone required when the form goes by e-mail. A link fills
-the form in, with several values per key, comma-separated or repeated:
+house, its name). It is meant to take a minute. Four short steps: Where to?, Where to stay, When and
+who, Your details; only name and e-mail are required. What few guests need waits until it is asked for
+(`extras()` in `assets/js/everflow.js`): the activities are folded up, the dates in words come with "My
+dates are flexible", the children's ages with a number of children, the phone with a reply on WhatsApp,
+which makes it required when the form goes by e-mail; a link that fills one of them in shows it. A new
+question belongs there, or stays out. "Where to?" has every destination, with or without a stay of
+ours, under its country, or "Not sure yet". The message and the address name the destinations in the
+order of the page.
+
+"Where to stay" shows the stays of the chosen destinations and types as small cards (`stay_pick()`),
+none before there is a choice. A card opens over the form, so nothing chosen is lost: a hotel its
+photos, a collection the sheet of its houses (`house_sheet()`), and a house its photos in turn. The
+cover shows at once, the other photos come from the stay's own page. The box on a card, or "Add to my
+enquiry" under the photos, takes the stay; a stay without photos opens its page in a new tab. A
+destination without a listed stay gets "we'll propose stays that fit".
+
+"Your trip so far" repeats the choices beside the questions from 56rem on, where it stays in view while
+the visitor scrolls; a narrower screen has no room for it. The script fills it, so without the script it
+stays hidden. "Or write to us directly" (e-mail, WhatsApp, Instagram) follows below the form. A link
+fills the form in, with several values per key, comma-separated or repeated:
 
     /enquire/?destination=zermatt,megeve&type=chalet&interest=ski-coaching&adults=2&dates=late%20February
 

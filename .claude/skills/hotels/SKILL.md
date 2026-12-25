@@ -80,8 +80,11 @@ missing, copy `scripts/library.example.json` to the repo root as `library.local.
    spa, the surroundings. The script refuses what the register does not allow and writes WebP
    files without metadata, in up to three sizes, into `assets/img/stays/<partner>/` and logs the
    original in the library folder; every photo is shown with its credit line ("© <credit>",
-   or a courtesy line such as "Photo courtesy of the owner", which stands without "©"). The
-   Impressum lists the credit by itself: change `impressum_stand` in `content/site.json`.
+   or a courtesy line such as "Photo courtesy of the owner", which stands without "©"). Once the
+   photos stand in `content/partners.json`, `uv run --with pillow python scripts/photos.py small`
+   writes the 400 px file of the cover (the first photo of the stay, and of each house) for the
+   enquiry form; the build stops without it. The Impressum lists the credit by itself: change
+   `impressum_stand` in `content/site.json`.
 5. No downloads of partner documents unless the register says `brochure: yes`.
 6. The page exists in Spanish, Portuguese and German too (`/es/stay/<partner>/`, ...): its new
    texts, the photos' alt texts included, get their translations in `content/i18n/es.json`,
