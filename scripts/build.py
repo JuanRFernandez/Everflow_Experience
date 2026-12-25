@@ -1069,7 +1069,8 @@ def home():
 {guides_section(GUIDES)}
 {faq_section(PAGES["faq"]["items"], PAGES["faq"]["eyebrow"], PAGES["faq"]["h2"])}
 {cta_band()}'''
-    return page('index.html', tr(h['title']), tr(SITE['description']), body, data=organisation())
+    # the line under the heading is also what a search result and the preview of a shared link say
+    return page('index.html', tr(h['title']), tr(h['lead']), body, data=organisation())
 
 
 def south_america_section():

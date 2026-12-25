@@ -108,10 +108,21 @@ with sync_playwright() as pw:
               f'/es{legal}: the page is Spanish, the legal text says it starts in {first}')
 
     # ---- the intro and the host, in every language (24.12.2026)
-    for lang, host, said in (('', 'Your host: ', 'English, Spanish, Portuguese and German'), ('es/', 'Tu anfitrión: ', 'español, inglés, portugués y alemán'),
-                             ('pt/', 'Seu anfitrião: ', 'português, espanhol, inglês e alemão'),
-                             ('de/', 'Ihr Gastgeber: ', 'Deutsch, Englisch, Spanisch und Portugiesisch')):
+    desktop = pg.viewport_size
+    for lang, host, said, parts in (
+            ('', 'Your host: ', 'English, Spanish, Portuguese and German', ('hotel or chalet', 'private ski lessons', 'transfers')),
+            ('es/', 'Tu anfitrión: ', 'español, inglés, portugués y alemán', ('hotel o chalet', 'clases privadas de esquí', 'traslados')),
+            ('pt/', 'Seu anfitrião: ', 'português, espanhol, inglês e alemão', ('hotel ou chalé', 'aulas particulares de esqui', 'traslados')),
+            ('de/', 'Ihr Gastgeber: ', 'Deutsch, Englisch, Spanisch und Portugiesisch', ('Hotel oder Chalet', 'privaten Skiunterricht', 'Transfers'))):
         pg.goto(f'{BASE}/{lang}')
+        lead = pg.inner_text('.hero .lead')
+        check(all(x in lead for x in parts), f'/{lang}: the line under the heading names what we arrange ({lead})')
+        check({pg.get_attribute(f'meta[{k}description"]', 'content') for k in ('name="', 'property="og:')} == {lead},
+              f'/{lang}: a search result and the preview of a shared link say the same')
+        pg.set_viewport_size({'width': 411, 'height': 729})
+        box = pg.locator('.hero .actions .button').first.bounding_box()
+        check(box['y'] + box['height'] <= 729, f'/{lang}: the intro is short, its first button stands on the first screen of a phone ({box})')
+        pg.set_viewport_size(desktop)
         note = pg.inner_text('.hero-note')
         check(note.startswith(host + 'Juan Rodrigo Fernandez, ') and said in note, f'/{lang}: the hero names the host and the four languages ({note})')
         check(said.lower() in pg.locator('.faq-item').last.evaluate('e => e.textContent').lower(), f'/{lang}: the FAQ names the same four languages')

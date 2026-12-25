@@ -168,7 +168,7 @@ th{color:var(--ink);font-weight:600}
 .hero-content{position:relative;z-index:1;padding-block:clamp(6rem,4rem + 10vw,10rem) clamp(2.5rem,2rem + 3vw,4.5rem)}
 .hero h1{color:#fff;max-width:14ch}
 .hero .eyebrow{color:#efe7d2}
-.hero .lead{color:#f4efe4;max-width:34rem}
+.hero .lead{color:#f4efe4;max-width:34rem;text-wrap:balance}
 .hero-note{margin:-.4rem 0 1.4rem;font-size:.9375rem;line-height:1.5;color:#f4efe4;max-width:34rem;text-wrap:balance}
 .hero-note span{display:block}  /* the languages on a line of their own */
 @media (max-width:48rem){  /* phones: the note sits over the bright part of the photo; a darker foot keeps it readable */
