@@ -107,7 +107,10 @@ is more than one, the main one first. A house of a collection (`residences`) als
 every stay card shows three labels, the way to the slopes (`ski_access`) and the `highlights`, chosen
 to add to the card's sentence, not to repeat it: a hotel and a collection have exactly three (a
 collection's speak for its houses: "Some ski-in/ski-out"), a house at least three (its card shows the
-first three, its block on the collection's page all). Every value stands in the partner's material
+first three, its block on the collection's page all). `amenities`, three to eight labels as short, in the
+words of its page, is what a hotel shows under its photos when it opens over the enquiry form; without
+it a stay shows `ski_access`, its `highlights` and the must-haves that none of them names (`amenities()`
+in `scripts/build.py`). Every value stands in the partner's material
 (`library.py verify`); a value that cannot be checked stays out. Every hotel and house also has
 `features`, the must-haves the filters ask for, in this order: `ski-in`, `pool`, `spa` (a sauna, a
 hammam or a spa), `hot-tub`, `gym`; `[]` when it has none, none on a collection. The build stops when
@@ -153,10 +156,11 @@ order of the page.
 
 "Where to stay" shows the stays of the chosen destinations and types as small cards (`stay_pick()`),
 none before there is a choice. A card opens over the form, so nothing chosen is lost: a hotel its
-photos, a collection the sheet of its houses (`house_sheet()`), and a house its photos in turn. The
-cover shows at once, the other photos come from the stay's own page. The box on a card, or "Add to my
-enquiry" under the photos, takes the stay; a stay without photos opens its page in a new tab. A
-destination without a listed stay gets "we'll propose stays that fit".
+photos with what it has under them (`amenities()`), a collection the sheet of its houses
+(`house_sheet()`), and a house its photos in turn. The cover shows at once, the other photos come from
+the stay's own page. The box on a card, or "Add to my enquiry" under the photos, takes the stay; a stay
+without photos opens its page in a new tab. A destination without a listed stay gets "we'll propose
+stays that fit".
 
 "Your trip so far" repeats the choices beside the questions from 56rem on, where it stays in view while
 the visitor scrolls; a narrower screen has no room for it. The script fills it, so without the script it

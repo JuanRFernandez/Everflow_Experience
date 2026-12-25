@@ -509,6 +509,16 @@ def chips(x, limit):
     return '<ul class="chips">' + ''.join(f'<li class="chip">{e(tr(s))}</li>' for s in items[:limit]) + '</ul>' if items else ''
 
 
+def amenities(p, r=None):
+    """What a stay has, in a few words each, for the view that opens over the enquiry form: its own list (`amenities`), else
+    the way to the slopes, its labels and the must-haves that no label names."""
+    x = r if r is not None else p
+    if x.get('amenities'):
+        return [tr(s) for s in x['amenities']]
+    said = ([x['ski_access']] if x.get('ski_access') else []) + list(x.get('highlights', []))
+    return [tr(s) for s in said] + [ui(FEATURE_NAME[f]) for f in x.get('features') or [] if not any(FEATURE_SAID[f].search(s) for s in said)]
+
+
 def enquiry(p, r=None):
     """(address, label) of the button that opens the enquiry with this stay filled in: the house and its type,
     the hotel and its type, or, for a whole collection, the place and the collection."""
@@ -1976,9 +1986,9 @@ PICK_SIZES = '(min-width: 40rem) 12.5rem, 32vw'  # the photo of a small card: sm
 
 def stay_pick(p, r=None):
     """A stay of the enquiry's "Where to stay" as a small card: a hotel, a collection, or one of its houses (r). Its photo
-    opens it over the form, so nothing chosen is lost: a hotel or a house shows its photos, a collection its houses
-    (house_sheet); the box under it takes it. The link leads to the stay's page, for a visitor without the script and
-    for a stay without photos."""
+    opens it over the form, so nothing chosen is lost: a hotel or a house shows its photos and what it has (amenities), a
+    collection its houses (house_sheet); the box under it takes it. The link leads to the stay's page, for a visitor
+    without the script and for a stay without photos."""
     x = r if r is not None else p
     name = r['name'] if r is not None else tro(p['name'])
     if r is not None:
@@ -2001,7 +2011,8 @@ def stay_pick(p, r=None):
         opens = f' data-opens="houses-{p["slug"]}"'
         says = f'<span class="stay-open-label" data-one="{a(ui("See 1 option"))}" data-many="{a(ui("See {n} options"))}">{e(ui("See {n} options", n=n))}</span>'
     elif phs:
-        opens, says = f' data-photos="{len(phs)}"', f'<span class="stay-open-label">{e(ui("See photos"))}</span>'
+        opens = f' data-photos="{len(phs)}" data-has="{a("|".join(amenities(p, r)))}"'
+        says = f'<span class="stay-open-label">{e(ui("See photos"))}</span>'
     else:
         opens = ' target="_blank" rel="noopener"'  # its page, in a tab of its own: the form stays as it is
         says = f'<span class="stay-open-label">{e(ui("See details"))}</span><span class="visually-hidden"> ({e(ui("opens in a new tab"))})</span>'
@@ -2392,6 +2403,14 @@ def validate():
                     if not FEATURE_SAID[f].search(said):
                         problems.append(f'{where}: "features" has {f}, but its own texts do not say so '
                                         f'({FEATURE_SAID[f].pattern}); a neighbour\'s pool or one apartment\'s sauna does not count')
+            has = x.get('amenities')
+            if has is not None:
+                if not isinstance(has, list) or not all(isinstance(m, str) and '|' not in m for m in has) or not 3 <= len(has) <= 8:
+                    problems.append(f'{where}: "amenities" is a list of three to eight short texts')
+                else:
+                    for f in feats if isinstance(feats, list) else []:
+                        if f in FEATURE_SAID and not any(FEATURE_SAID[f].search(m) for m in has):
+                            problems.append(f'{where}: "amenities" leaves out {f}, which "features" has')
         for i in set(ids):
             if ids.count(i) > 1:
                 problems.append(f'partner {p["slug"]}: two houses share the id {i}')

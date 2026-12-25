@@ -66,7 +66,12 @@ def check(cond, what):
         fails.append(what)
 
 
-# ---------------------------------------------------------------- Python-level: rendering with content the site does not have yet
+# ---------------------------------------------------------------- Python-level: what a stay has, and content the site does not have yet
+has = {(r or p)['name']: (build.amenities(p, r), (r or p).get('features') or []) for p, r in build.stays()}
+wrong = {n: x for n, (x, feats) in has.items() if not 3 <= len(x) <= 8 or len(set(x)) != len(x) or not all(any(build.FEATURE_SAID[f].search(s) for s in x) for f in feats)}
+check(not wrong, f'every stay says what it has in three to eight labels, each once, its must-haves among them ({wrong})')
+check(has['Chalet 141'][0] == ['10 min walk to the slopes', 'Indoor pool', 'Hammam', 'Hot tub', 'Gym'] and has['Chalet Whymper'][0] == ['3 min walk to the slopes', 'Indoor pool', 'Sauna', 'Gym'],
+      f'a house: the way to the slopes, its labels, and a must-have that no label names ({has["Chalet 141"][0]}, {has["Chalet Whymper"][0]})')
 sample = {'quote': 'A week we still talk about.', 'name': 'Marina', 'country': 'Brazil', 'trip': 'A family week in Megève', 'season': 'February 2026'}
 build.LANG = 'en'
 build.PAGES['testimonials'] = [sample]
@@ -390,10 +395,24 @@ with sync_playwright() as pw:
     count = '.lightbox-count'
     photos = len(build.PARTNER['rote-wand']['photos'])
     pg.goto(BASE + '/enquire/?destination=lech')
+    top = pg.locator(card('rote-wand') + ' .stay-pick-top')
+    size = top.bounding_box()
+    dead = []
+    for x in (4, size['width'] / 2, size['width'] - 4):
+        for y in (4, size['height'] / 3, size['height'] * 2 / 3, size['height'] - 4):  # the photo to its corners, the name and the line under it
+            top.click(position={'x': x, 'y': y}, force=True)
+            if pg.is_hidden('.lightbox'):
+                dead.append((round(x), round(y)))
+            else:
+                pg.keyboard.press('Escape')
+    check(not dead and ticked(pg, 'stay') == [], f'every point of the photo and of the name opens the stay, and takes nothing ({dead})')
     pg.click(opener('rote-wand'))
     check(pg.is_visible('.lightbox') and pg.inner_text('.lightbox-title') == 'Rote Wand Gourmet Hotel' and pg.inner_text('.lightbox-facts') == 'Hotel · Lech am Arlberg'
           and 'Rote Wand' in pg.inner_text('.lightbox figcaption') and pg.inner_text(count) == f'01 / {photos:02}', f'its photos open large, with its name and the credit ({pg.inner_text(count)})')
     check(until(pg, lambda: pg.get_attribute('.lightbox-next', 'aria-disabled') == 'false'), 'the other photos arrive')
+    listed = pg.locator('.lightbox-has li')
+    check(pg.is_visible('.lightbox-has') and listed.all_inner_texts() == ['Gondola to Lech Zürs', 'Heated indoor and outdoor pool', '1,500 m² spa', 'Known for its cooking', 'Ski rental in the hotel', 'Family suites'],
+          f'under them, what the hotel has ({listed.all_inner_texts()})')
     first = pg.get_attribute('.lightbox-figure img', 'src')
     pg.click('.lightbox-next')
     check(pg.inner_text(count) == f'02 / {photos:02}' and pg.get_attribute('.lightbox-figure img', 'src') != first and '/stays/rote-wand/' in pg.get_attribute('.lightbox-figure img', 'src')
@@ -440,7 +459,8 @@ with sync_playwright() as pw:
     check(ticked(pg, 'house') == ['Chalet 141'] and ticked(pg, 'stay') == ['chalets-megeve'] and pg.inner_text(sheet + ' [data-sheet-count]') == '1 chosen', 'a house taken brings its collection; the sheet counts it')
     pg.click(sheet + ' [data-stay-card]:has(#h-chalet-141) .stay-open')
     check(until(pg, lambda: pg.get_attribute('.lightbox-next', 'aria-disabled') == 'false') and pg.inner_text(count) == f'01 / {len(build.PARTNER["chalets-megeve"]["residences"][0]["photos"]):02}'
-          and pg.inner_text('.lightbox-title') == 'Chalet 141' and pg.inner_text('.lightbox-facts').startswith('12–16 guests · 7 bedrooms'), 'the photos of the house, over the sheet, with its facts')
+          and pg.inner_text('.lightbox-title') == 'Chalet 141' and pg.inner_text('.lightbox-facts') == '12–16 guests · 7 bedrooms' and listed.all_inner_texts() == has['Chalet 141'][0],
+          f'the photos of the house, over the sheet, with its size and what it has ({pg.inner_text(".lightbox-facts")}, {listed.all_inner_texts()})')
     pg.click('.lightbox-next')
     own = {ph['name'] for ph in build.PARTNER['chalets-megeve']['residences'][0]['photos']}
     check(any(f'/{n}-' in pg.get_attribute('.lightbox-figure img', 'src') for n in own), 'its own photos, not those of another house')
@@ -696,13 +716,13 @@ with sync_playwright() as pw:
     for lang, stay_line, dest_line, page_word, nothing_here, fix, one_fits, atenas, words in (
             ('es', 'Dónde hospedarse: Chalet 141 (Chalets en Megève)', 'Destino: Megève', 'Página',
              'Por ahora ninguno de nuestros alojamientos coincide con esta selección: te propondremos alojamientos adecuados.', 'Revisa: Nombre y Correo electrónico.',
-             '1 alojamiento coincide con tu selección.', 'Edificio Atenas, Las Leñas', ['Agregar', 'Ver 22 opciones', 'Ver fotos', 'Agregar a mi consulta', 'Ver detalles', 'Cerrar']),
+             '1 alojamiento coincide con tu selección.', 'Edificio Atenas, Las Leñas', ['Agregar', 'Ver 22 opciones', 'Ver fotos', 'Piscina cubierta', 'Agregar a mi consulta', 'Ver detalles', 'Cerrar']),
             ('pt', 'Onde se hospedar: Chalet 141 (Chalés em Megève)', 'Destino: Megève', 'Página',
              'Por enquanto, nenhuma das acomodações que listamos corresponde a essas escolhas: vamos sugerir acomodações adequadas.', 'Verifique: Nome e E-mail.',
-             '1 acomodação corresponde às suas escolhas.', 'Edifício Atenas, Las Leñas', ['Adicionar', 'Ver 22 opções', 'Ver fotos', 'Adicionar à minha consulta', 'Ver detalhes', 'Fechar']),
+             '1 acomodação corresponde às suas escolhas.', 'Edifício Atenas, Las Leñas', ['Adicionar', 'Ver 22 opções', 'Ver fotos', 'Piscina coberta', 'Adicionar à minha consulta', 'Ver detalhes', 'Fechar']),
             ('de', 'Unterkünfte: Chalet 141 (Chalets in Megève)', 'Reiseziel: Megève', 'Seite',
              'Bislang passt keine unserer Unterkünfte zu dieser Auswahl: Wir schlagen Ihnen passende Unterkünfte vor.', 'Bitte prüfen Sie: Name und E-Mail.',
-             '1 Unterkunft passt zu Ihrer Auswahl.', 'Atenas-Gebäude, Las Leñas', ['Hinzufügen', '22 Optionen ansehen', 'Fotos ansehen', 'Zu meiner Anfrage hinzufügen', 'Details ansehen', 'Schließen'])):
+             '1 Unterkunft passt zu Ihrer Auswahl.', 'Atenas-Gebäude, Las Leñas', ['Hinzufügen', '22 Optionen ansehen', 'Fotos ansehen', 'Hallenbad', 'Zu meiner Anfrage hinzufügen', 'Details ansehen', 'Schließen'])):
         pg.goto(f'{BASE}/{lang}/enquire/?destination=megeve&stay=chalets-megeve&house=Chalet%20141&type=chalet')
         check(ticked(pg, 'house') == ['Chalet 141'] and len(houses(pg, 'chalets-megeve')) == 20, f'/{lang}/: Chalet 141 among the 20 chalets')
         text = whatsapp_text(pg)
@@ -713,7 +733,7 @@ with sync_playwright() as pw:
         pg.click(opener('chalets-megeve'))
         found.append(pg.inner_text('#houses-chalets-megeve .stay-open-label >> nth=0'))
         pg.click('#houses-chalets-megeve .stay-open >> nth=0')
-        found += [pg.inner_text('.lightbox-take'), pg.locator('.lightbox-details').evaluate('e => e.firstChild.textContent'), pg.get_attribute('.lightbox-close', 'aria-label')]
+        found += [pg.inner_text('.lightbox-has li >> nth=1'), pg.inner_text('.lightbox-take'), pg.locator('.lightbox-details').evaluate('e => e.firstChild.textContent'), pg.get_attribute('.lightbox-close', 'aria-label')]
         check(found == words and pg.get_attribute('.lightbox-details', 'href').endswith(f'/{lang}/stay/chalets-megeve/#chalet-141'), f'/{lang}/: the cards, the sheet and the photos speak the language of the page ({found})')
         check(until(pg, lambda: pg.get_attribute('.lightbox-next', 'aria-disabled') == 'false'), f'/{lang}/: and the photos come from its own page')
         pg.goto(f'{BASE}/{lang}/enquire/?destination=laax,megeve&type=hotel')
@@ -1020,12 +1040,29 @@ with sync_playwright() as pw:
     pp.locator('#houses-chalets-megeve .stay-open >> nth=1').tap()
     FIT = """() => { const d = document.querySelector(".lightbox"); return [d.scrollWidth - innerWidth, ...[".lightbox-title", ".lightbox-close", ".lightbox-figure img", ".lightbox-prev", ".lightbox-next", ".lightbox-take", ".lightbox-details"]
         .map(q => { const r = d.querySelector(q).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })]; }"""
+    until(pp, lambda: pp.evaluate('document.querySelector(".lightbox-figure img").naturalWidth') > 0)
     fit = pp.evaluate(FIT)
     check(fit == [0] + [True] * 7, f'phone: the photos of a house fit the screen, with everything around them ({fit})')
     clear = pp.evaluate("""() => { const c = document.querySelector(".lightbox-close").getBoundingClientRect(), t = document.createRange();
         t.selectNodeContents(document.querySelector(".lightbox-facts")); return [...t.getClientRects()].every(r => r.right <= c.left || r.top >= c.bottom); }""")
     check(clear, 'phone: its facts keep clear of the close button')
     phone.close()
+    for w, h in ((390, 844), (360, 640), (320, 568)):  # the longest list in its longest words
+        phone = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        pp = phone.new_page()
+        pp.goto(BASE + '/pt/enquire/?destination=engelberg')
+        pp.locator(opener('kempinski-engelberg')).tap()
+        until(pp, lambda p=pp: p.evaluate('document.querySelector(".lightbox-figure img").naturalWidth') > 0)
+        fit = pp.evaluate(FIT)
+        stack = pp.evaluate('''() => { const r = q => document.querySelector(".lightbox " + q).getBoundingClientRect(), i = document.querySelector(".lightbox img"), p = r("img");
+            return {order: p.bottom <= r("figcaption").top && r("figcaption").bottom <= r(".lightbox-has").top && r(".lightbox-has").bottom <= r(".lightbox-details").top,
+                    apart: Math.round(r(".lightbox-take").top - r(".lightbox-details").bottom),
+                    inside: [...document.querySelectorAll(".lightbox-has li")].every(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; }),
+                    whole: Math.abs(p.width / p.height - i.naturalWidth / i.naturalHeight) < .02, tall: p.height / innerHeight}; }''')
+        check(fit == [0] + [True] * 7 and stack['order'] and stack['inside'] and stack['whole'] and stack['tall'] > .25 and pp.locator('.lightbox-has li').count() == 7,
+              f'phone, {w} x {h}: the photo, its credit, all the hotel has and its page, one under the other, nothing cut ({stack}, {fit})')
+        check(stack['apart'] >= 20, f'phone, {w} x {h}: "See details" stands well apart from "Add to my enquiry" ({stack["apart"]} px)')
+        phone.close()
     for w, h in ((844, 390), (568, 320)):
         phone = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True)
         pp = phone.new_page()
@@ -1034,7 +1071,8 @@ with sync_playwright() as pw:
         pp.locator('#houses-chalets-megeve .stay-open >> nth=1').tap()
         until(pp, lambda p=pp: p.evaluate('document.querySelector(".lightbox-figure img").naturalWidth') > 0)
         fit, tall = pp.evaluate(FIT), pp.evaluate('document.querySelector(".lightbox-figure img").getBoundingClientRect().height / innerHeight')
-        check(fit == [0] + [True] * 7 and tall > .5, f'a phone held sideways, {w} x {h}: the photo takes more than half the height, with everything around it ({tall:.2f}, {fit})')
+        apart = pp.evaluate('document.querySelector(".lightbox-take").getBoundingClientRect().left - document.querySelector(".lightbox-details").getBoundingClientRect().right')
+        check(fit == [0] + [True] * 7 and tall > .5 and apart >= 20 and pp.is_hidden('.lightbox-has'), f'a phone held sideways, {w} x {h}: the photo takes more than half the height, with everything around it but the list ({tall:.2f}, {apart:.0f} px, {fit})')
         phone.close()
     phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     pp = phone.new_page()
