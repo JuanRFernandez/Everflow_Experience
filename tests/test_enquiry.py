@@ -432,8 +432,8 @@ with sync_playwright() as pw:
     check(ticked(pg, 'stay') == [] and pg.is_hidden('.lightbox'), 'and let go again there')
     pg.route('**/stay/aurelio-lech/', lambda r: r.abort())
     pg.click(opener('aurelio-lech'))
-    check(until(pg, lambda: pg.inner_text(count) == '') and pg.is_visible('.lightbox-figure img') and pg.get_attribute('.lightbox-next', 'aria-disabled') == 'true',
-          'its page cannot be read: the cover stays, and nothing promises more')
+    check(until(pg, lambda: pg.inner_text(count) == '' and pg.is_visible('.lightbox-figure img')) and pg.get_attribute('.lightbox-next', 'aria-disabled') == 'true',
+          'its page cannot be read: the cover stays, and nothing promises more')  # the cover may arrive after the page has failed
     pg.keyboard.press('Escape')
     pg.unroute('**/stay/aurelio-lech/')
     bare = next(p for p in PARTNERS if not p.get('photos') and not p.get('residences'))
