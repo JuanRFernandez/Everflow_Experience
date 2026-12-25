@@ -173,10 +173,10 @@ th{color:var(--ink);font-weight:600}
 .hero-note span{display:block}  /* the languages on a line of their own */
 @media (max-width:48rem){  /* phones: the note sits over the bright part of the photo; a darker foot keeps it readable */
   .hero-media::after{background:linear-gradient(90deg,rgba(23,20,15,.55) 0%,rgba(23,20,15,.15) 60%,rgba(23,20,15,0) 100%),linear-gradient(180deg,rgba(23,20,15,.1) 0%,rgba(23,20,15,.3) 40%,rgba(23,20,15,.84) 100%)}
-  .hero .eyebrow{text-shadow:0 0 .4rem rgba(23,20,15,.85),0 0 1.25rem rgba(23,20,15,.8)}  /* the small line can land on the clouds */
+  .hero .eyebrow,.hero .lead{text-shadow:0 0 .4rem rgba(23,20,15,.85),0 0 1.25rem rgba(23,20,15,.8)}  /* the small line can land on the clouds, the lead on the snow of the roofs */
 }
 @media (max-width:22.5rem){.hero-note{font-size:.875rem}}
-@media (max-height:40rem){.hero-content{padding-block-start:4rem}}  /* short screens: the buttons stay nearer the fold */
+@media (max-height:46rem){.hero-content{padding-block-start:4rem}}  /* short screens, a phone with its bars or a small laptop: the first button stays on the first screen */
 .video-toggle{position:absolute;right:1.25rem;bottom:1.25rem;z-index:2;background:rgba(23,20,15,.55);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:var(--radius);padding:.45rem .8rem;font:600 .8125rem/1 var(--sans);cursor:pointer}
 @media (max-width:30rem){
   .hero .actions .button{flex:1 1 100%}

@@ -1047,7 +1047,7 @@ def home():
 {how_section()}
 <section class="section" id="stay">
   <div class="wrap">
-    {section_head(tr(h["stay_eyebrow"]), tr(h["stay_h2"]), tr(h["stay_lead"]), more=(localized("/stay/"), ui("All hotels and chalets")))}
+    {section_head(tr(h["stay_eyebrow"]), tr(h["stay_h2"]), tr(h["stay_lead"]), more=(localized("/stay/"), ui("All hotels, chalets and apartments")))}
     {grid([stay_card(p) for p in [q for q in PARTNERS if q.get('photos')][:6]])}
   </div>
 </section>
@@ -1542,7 +1542,7 @@ def place_page(p):
     if stays:
         stay_html = grid([stay_card(s) for s in stays])
     else:
-        note = ui('We arrange hotels and chalets in {name} on request. [Tell us what you need]({url}) and we suggest the right one for your group.',
+        note = ui('We arrange hotels, chalets and apartments in {name} on request. [Tell us what you need]({url}) and we suggest the right one for your group.',
                   name=name, url=f'/enquire/?destination={p["slug"]}')
         stay_html = f'<p class="note">{t(note)}</p>'
     actions = f'<a class="button" href="{enquire_url(p["slug"])}">{e(ui("Plan a trip to {name}", name=name))}</a>'
@@ -1574,7 +1574,7 @@ def place_page(p):
 {close_html}
 {cta_band(p["slug"])}'''
     title = tr(p['seo_title']) if p.get('seo_title') else ui('Ski trips to {name} — EverFlow Experience', name=name)
-    description = tr(p['seo_description']) if p.get('seo_description') else f'{tr(p["tagline"])} ' + ui('Planned by one host, with a hotel or chalet matched to your group.')
+    description = tr(p['seo_description']) if p.get('seo_description') else f'{tr(p["tagline"])} ' + ui('Planned by one host, with a hotel, chalet or apartment matched to your group.')
     return page(f'destinations/{p["slug"]}/index.html', title, description, body,
                 image=variants(p['image']['src'])[-1][2] if p.get('image') else 'assets/img/og/everflow.jpg',
                 image_alt=tr(p['image']['alt']) if p.get('image') else None)

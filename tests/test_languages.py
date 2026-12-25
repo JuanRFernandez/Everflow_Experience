@@ -110,18 +110,19 @@ with sync_playwright() as pw:
     # ---- the intro and the host, in every language (24.12.2026)
     desktop = pg.viewport_size
     for lang, host, said, parts in (
-            ('', 'Your host: ', 'English, Spanish, Portuguese and German', ('hotel or chalet', 'private ski lessons', 'transfers')),
-            ('es/', 'Tu anfitrión: ', 'español, inglés, portugués y alemán', ('hotel o chalet', 'clases privadas de esquí', 'traslados')),
-            ('pt/', 'Seu anfitrião: ', 'português, espanhol, inglês e alemão', ('hotel ou chalé', 'aulas particulares de esqui', 'traslados')),
-            ('de/', 'Ihr Gastgeber: ', 'Deutsch, Englisch, Spanisch und Portugiesisch', ('Hotel oder Chalet', 'privaten Skiunterricht', 'Transfers'))):
+            ('', 'Your host: ', 'English, Spanish, Portuguese and German', ('hotel, chalet or apartment', 'private ski lessons', 'transfers', 'and beyond')),
+            ('es/', 'Tu anfitrión: ', 'español, inglés, portugués y alemán', ('hotel, chalet o departamento', 'clases privadas de esquí', 'traslados', 'y más allá')),
+            ('pt/', 'Seu anfitrião: ', 'português, espanhol, inglês e alemão', ('hotel, chalé ou apartamento', 'aulas particulares de esqui', 'traslados', 'e além')),
+            ('de/', 'Ihr Gastgeber: ', 'Deutsch, Englisch, Spanisch und Portugiesisch', ('Hotel, Chalet oder Apartment', 'privaten Skiunterricht', 'Transfers', 'darüber hinaus'))):
         pg.goto(f'{BASE}/{lang}')
         lead = pg.inner_text('.hero .lead')
         check(all(x in lead for x in parts), f'/{lang}: the line under the heading names what we arrange ({lead})')
         check({pg.get_attribute(f'meta[{k}description"]', 'content') for k in ('name="', 'property="og:')} == {lead},
               f'/{lang}: a search result and the preview of a shared link say the same')
-        pg.set_viewport_size({'width': 411, 'height': 729})
-        box = pg.locator('.hero .actions .button').first.bounding_box()
-        check(box['y'] + box['height'] <= 729, f'/{lang}: the intro is short, its first button stands on the first screen of a phone ({box})')
+        for width, height in ((411, 729), (390, 664), (1280, 720)):  # two phones with the bars of the browser, a small laptop
+            pg.set_viewport_size({'width': width, 'height': height})
+            box = pg.locator('.hero .actions .button').first.bounding_box()
+            check(box['y'] + box['height'] <= height, f'/{lang}: the intro is short, its first button stands on the first screen of {width} x {height} ({box})')
         pg.set_viewport_size(desktop)
         note = pg.inner_text('.hero-note')
         check(note.startswith(host + 'Juan Rodrigo Fernandez, ') and said in note, f'/{lang}: the hero names the host and the four languages ({note})')
