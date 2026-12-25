@@ -56,9 +56,11 @@ missing, copy `scripts/library.example.json` to the repo root as `library.local.
    `credit` exactly as the register writes it, and `photos`. A hotel also gets `type` (`hotel`,
    or a list such as `["hotel", "chalet"]`, the main one first), and `ski_access` and
    `highlights`, three together: the labels its card shows, chosen to add to the card's
-   sentence. A collection gets three `highlights` that hold for its houses ("Some
-   ski-in/ski-out", "Hammam in every chalet"), each backed by a quote per house, and lists its
-   houses under `residences`, each with `type` (`chalet` or `apartment`), `where`, the key facts
+   sentence; and `amenities`, three to eight labels: what the enquiry form shows under its
+   photos (pool, spa, restaurant, Kids Club), every must-have of its `features` among them.
+   A collection gets three `highlights` that hold for its houses ("Some ski-in/ski-out",
+   "Hammam in every chalet"), each backed by a quote per house, and lists its houses under
+   `residences`, each with `type` (`chalet` or `apartment`), `where`, the key facts
    `guests`, `bedrooms`, `bathrooms` and `size_m2` (a number, a range such as `12–16`, or
    `about 800`), `ski_access` and `highlights` (three at least: the card shows the first three),
    a one-sentence `card`, a two- or three-sentence `about`, and its photos; a house of more than one type

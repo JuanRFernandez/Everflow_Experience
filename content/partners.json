@@ -654,6 +654,13 @@
       "pool",
       "spa"
     ],
+    "amenities": [
+      "Ski-in/ski-out",
+      "23 m indoor pool",
+      "Spa of over 1,000 m²",
+      "Restaurant",
+      "Club Chalet for up to 16 guests"
+    ],
     "lead": "A boutique hotel in Lech, ski-in and ski-out, directly on the Schlegelkopf slope and a few minutes' walk from the centre. Next door, connected by an underground passage, the Club Chalet hosts up to 16 guests with a private chef and butler.",
     "facts": [
       "10 Top Deluxe Double Rooms and Aurelio Suites, from 55 to 110 m²",
@@ -742,6 +749,14 @@
     "features": [
       "pool",
       "spa"
+    ],
+    "amenities": [
+      "Gondola to Lech Zürs",
+      "Heated indoor and outdoor pool",
+      "1,500 m² spa",
+      "Known for its cooking",
+      "Ski rental in the hotel",
+      "Family suites"
     ],
     "lead": "In Zug, the hamlet just outside Lech am Arlberg. A hotel known for its cooking, with the slopes within easy reach: the Zugerbergbahn gondola takes you from Zug into the Lech Zürs ski area.",
     "facts": [
@@ -2272,6 +2287,13 @@
       "pool",
       "spa"
     ],
+    "amenities": [
+      "Infinity pool and bathing lake",
+      "4,700 m² spa",
+      "Award-winning restaurant",
+      "Signature suites with a private sauna",
+      "245 km of cross-country trails"
+    ],
     "lead": "Sacher in the mountains. A resort at 1,200 m on the Seefeld plateau, set in its own 20,000 m² natural park, and part of Sacher Hotels since 2022. Innsbruck is half an hour away.",
     "facts": [
       "81 rooms and suites in six categories, from 30 to 95 m²; the Signature suites have their own sauna",
@@ -2337,6 +2359,14 @@
     "features": [
       "pool",
       "spa"
+    ],
+    "amenities": [
+      "Indoor and outdoor pool",
+      "Spa of over 5,400 m²",
+      "Restaurant",
+      "Mountain hut, 5 min walk",
+      "Drive-in reception",
+      "245 km of cross-country trails"
     ],
     "lead": "At 1,300 m on the Seefeld high plateau, looking out over the Tyrolean mountains. A large hotel with a spa of more than 5,400 m², its own mountain hut five minutes' walk away, and ski areas from gentle to glacier within easy reach.",
     "facts": [
@@ -3032,6 +3062,14 @@
       "Heated ski locker"
     ],
     "features": [],
+    "amenities": [
+      "Gondola at the door",
+      "Full kitchen",
+      "Steam bath",
+      "Heated ski locker",
+      "Free Wi-Fi",
+      "8 restaurants and 6 bars"
+    ],
     "lead": "The rocksresort stands at the valley station of the LAAX ski area, with the gondola on the doorstep. Its apartments, from one to four bedrooms, have a fully equipped kitchen and a bathroom with a steam bath. We arrange the lift passes, ready to collect at the ticket desks in Flims, Laax and Falera.",
     "facts": [
       "248 apartments, directly at the valley station of the LAAX ski area",
@@ -3152,6 +3190,15 @@
       "pool",
       "spa",
       "hot-tub"
+    ],
+    "amenities": [
+      "Shuttle to the cable car, 3 min",
+      "Infinity pool",
+      "880 m² spa and pool area",
+      "Hot tub",
+      "Kids Club",
+      "Restaurant and bar",
+      "Ski school contact in the lobby"
     ],
     "lead": "A luxury hotel with Kempinski five-star service in Engelberg, the monastery village at the foot of the Titlis, with the train station 60 m from the door. Set up for families and ski days: the Kempinski Kids Club and a kids' pool, babysitting on request, a contact of the ski school in the lobby, a locker in the ski cellar for every room, and the hotel's ski shuttle to the cable car.",
     "facts": [
@@ -3326,6 +3373,12 @@
     "features": [
       "pool"
     ],
+    "amenities": [
+      "Indoor pool",
+      "Ski school in the lobby",
+      "Activity Team for outings",
+      "Cross-country trails, 5 min drive"
+    ],
     "lead": "A thousand metres up, looking out over the Berchtesgaden Alps. A hotel for families who want more from winter than downhill skiing: on the days off the slopes, the hotel's Activity Team arranges the outings.",
     "facts": [
       "The local winter sports school plans your lessons with you in the hotel lobby: skiing, snowboarding, cross-country and snowshoeing, with full days in the neighbouring Austrian ski areas",
@@ -3378,6 +3431,13 @@
     "features": [
       "pool",
       "spa"
+    ],
+    "amenities": [
+      "Indoor pool",
+      "Rooftop sauna",
+      "Bar",
+      "On Maximilianstraße",
+      "Presidential suites"
     ],
     "lead": "Munich's grand hotel since 1858, on Maximilianstraße. The natural first or last night of an alpine week: arrive, settle in, and let the city set the tone before the mountains.",
     "facts": [
@@ -3451,6 +3511,12 @@
     "features": [
       "spa",
       "hot-tub"
+    ],
+    "amenities": [
+      "Near the slopes",
+      "Hot tub and sauna",
+      "Ski room",
+      "Kitchen"
     ],
     "lead": "Apartments for four guests in the Atenas building, near the slopes of Las Leñas. For the ski season, from June to September.",
     "facts": [

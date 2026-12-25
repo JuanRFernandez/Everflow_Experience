@@ -699,7 +699,7 @@
         ev.preventDefault();
         if (sheet) sheet.showModal();
         else openStay({ link: link, box: box, labels: stayList, name: $('.stay-pick-name', cardOf(link)).textContent,
-          facts: $$('.stay-pick-meta, .stay-pick-more', cardOf(link)).map(function (p) { return p.textContent; }).join(' · '),
+          facts: $('.stay-pick-meta', cardOf(link)).textContent, has: (link.getAttribute('data-has') || '').split('|').filter(Boolean),
           add: say('add'), added: say('added'), details: say('details'), newTab: say('new_tab') });
       });
     });
@@ -1057,16 +1057,16 @@
     box.className = 'lightbox';
     box.innerHTML = '<div class="lightbox-bar"><p class="lightbox-title"></p><span class="lightbox-count" aria-live="polite"></span>' +
       '<button type="button" class="lightbox-close" aria-label="Close">×</button><p class="lightbox-facts" hidden></p></div>' +
-      '<figure class="lightbox-figure"><img alt=""><figcaption class="credit"></figcaption></figure>' +
+      '<figure class="lightbox-figure"><img alt=""><figcaption class="credit"></figcaption></figure><ul class="lightbox-has" hidden></ul>' +
       '<button type="button" class="lightbox-nav lightbox-prev" aria-label="Previous photo">←</button>' +
       '<button type="button" class="lightbox-nav lightbox-next" aria-label="Next photo">→</button>' +
       '<a class="button button--small button--light lightbox-enquire" href="/enquire/" hidden></a>' +  // a real link even while hidden
-      '<div class="lightbox-enquire lightbox-stay" hidden><button type="button" class="button button--small button--light lightbox-take"></button>' +
-      '<a class="lightbox-details" target="_blank" rel="noopener"></a></div>';  // a stay of the form: its box, and its page in a tab of its own
+      '<div class="lightbox-enquire lightbox-stay" hidden><a class="lightbox-details" target="_blank" rel="noopener"></a>' +  // a stay of the form: its page in a tab of its own, and its box
+      '<button type="button" class="button button--small button--light lightbox-take"></button></div>';
     document.body.appendChild(box);
     var img = $('img', box), caption = $('figcaption', box), title = $('.lightbox-title', box), count = $('.lightbox-count', box);
     var prev = $('.lightbox-prev', box), next = $('.lightbox-next', box), ask = $('.lightbox-enquire', box);
-    var facts = $('.lightbox-facts', box), ofStay = $('.lightbox-stay', box), take = $('.lightbox-take', box), details = $('.lightbox-details', box);
+    var facts = $('.lightbox-facts', box), has = $('.lightbox-has', box), ofStay = $('.lightbox-stay', box), take = $('.lightbox-take', box), details = $('.lightbox-details', box);
     var figures = [], current = 0, gallery = null, stay = null;
     function sharpest(source) {
       // the smallest file that is sharp on this screen; set as src so the photo is never shown larger than it is
@@ -1103,10 +1103,12 @@
       next.setAttribute('aria-label', g.getAttribute('data-next-label') || 'Next photo');
       var href = !stay && g.getAttribute('data-enquire-href');  // the stay's enquiry button, under the photo
       ask.hidden = !href;
-      ofStay.hidden = facts.hidden = !stay;
+      ofStay.hidden = facts.hidden = has.hidden = !stay;
       if (stay) {
         taken();
         facts.textContent = stay.facts;
+        has.innerHTML = '';
+        stay.has.forEach(function (s) { has.appendChild(el('li', s)); });
         details.href = stay.link.href;
         details.innerHTML = '';
         details.appendChild(document.createTextNode(stay.details));
