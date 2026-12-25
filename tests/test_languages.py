@@ -154,11 +154,12 @@ with sync_playwright() as pw:
     control = '/enquire/?destination=lech,megeve&type=chalet&interest=ski-coaching,culinary-and-wine&flexible=1&adults=6&children=4'
     pg.goto(BASE + '/de' + control)
     steps = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.map(e => e.textContent.trim())')
-    check(steps == ['Wohin?', 'Welche Art von Unterkunft?', 'Unterkünfte', 'Was möchten Sie unternehmen?', 'Wann und wer', 'Ihre Angaben'], f'the six questions in German ({steps})')
-    where = pg.eval_on_selector_all('#g-destination .step-hint, #g-destination .country-name, #g-destination .country-held, label[for="d-austria"], label[for="d-switzerland"]',
-                                    'els => els.map(e => e.textContent.trim())')
-    check(where == ['Erst das Land, dann die Orte, die Ihnen gefallen.', 'Österreich', '1 ausgewählt', 'Egal wo in Österreich', 'Frankreich', '1 ausgewählt', 'Schweiz', '5 Orte',
-                    'Egal wo in der Schweiz', 'Deutschland', '3 Orte', 'Italien', '1 Ort', 'Argentinien', '1 Ort'], f'the country first, in German ({where})')
+    check(steps == ['Wohin?', 'Unterkünfte', 'Wann und wer', 'Ihre Angaben'], f'the four steps in German ({steps})')
+    where = pg.eval_on_selector_all('#g-destination .country-name, #g-destination .country-held, label[for="f-advise"]', 'els => els.map(e => e.textContent.trim())')
+    check(where == ['Österreich', '1 ausgewählt', 'Frankreich', '1 ausgewählt', 'Schweiz', '5 Orte', 'Deutschland', '3 Orte', 'Italien', '1 Ort', 'Argentinien', '1 Ort',
+                    'Noch nicht sicher'], f'the country first, in German ({where})')
+    check(pg.inner_text('.more > summary').split('\n')[0].startswith('Skiunterricht und Aktivitäten') and pg.inner_text('.more-held') == '2 ausgewählt'
+          and pg.inner_text('.form-legend') == '* Pflichtfeld', 'the activities, two chosen, and the note on the required fields in German')
     check(pg.text_content('.enquire-direct h2').strip() == 'Oder schreiben Sie uns direkt.', '"Oder schreiben Sie uns direkt."')
     card = pg.eval_on_selector_all('[data-trip] dt, [data-trip] dd', 'els => els.map(e => e.textContent)')
     check(pg.inner_text('#trip-title') == 'Ihre Reise bisher' and card == ['Reiseziel', 'Lech am Arlberg, Megève', 'Unterkunft', 'Chalet', 'Aktivitäten', 'Ski- und Snowboardunterricht, Kulinarik und Wein',

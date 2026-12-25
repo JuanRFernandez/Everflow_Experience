@@ -70,7 +70,6 @@ th{color:var(--ink);font-weight:600}
 .button--small{min-height:2.5rem;padding:.5rem 1.1rem;font-size:.875rem}
 .actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1.5rem}
 .req{color:var(--accent)}
-.form-legend{margin:-.25rem 0 1rem}
 .field-error{margin:.35rem 0 0;font-size:.875rem;color:#8a2f1f}
 .form [aria-invalid="true"]{border-color:#8a2f1f;box-shadow:0 0 0 1px #8a2f1f}
 .fallback{margin-top:1rem;padding:1rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--cream)}
@@ -155,6 +154,9 @@ th{color:var(--ink);font-weight:600}
 .section-head .arrow-link{margin-top:.25rem}
 .page-head{padding-block:clamp(2.5rem,1.5rem + 4vw,5rem) clamp(1.5rem,1rem + 2vw,3rem)}
 .page-head h1{max-width:18ch}
+.page-head--short{padding-block:clamp(1.75rem,1rem + 3vw,3.5rem) clamp(1rem,.75rem + 1vw,1.75rem)}  /* the enquiry: the form starts on the first screen */
+.page-head--short h1{margin-bottom:.35em}
+.page-head--short .lead{margin-bottom:0;text-wrap:balance}
 .jump{font-weight:600;color:var(--ink-2)}
 .jump a{color:var(--ink)}
 
@@ -263,47 +265,53 @@ th{color:var(--ink);font-weight:600}
 .filter-done{margin-top:1rem}
 .filter-panel .picks{max-width:30rem}
 .filter-bar [data-filter="place"] .filter-panel{width:46rem}
-/* the country first (the filter Where, the enquiry's "Where to?"): a button per country with its flag, three in a row,
-   all in one row where they fit; the chosen one opens its places under them, each a photo with its checkbox */
-.by-country{container-type:inline-size;min-width:0}
+/* the country first (the filter Where, the enquiry's "Where to?"): a tile per country with its flag and its checkbox,
+   three in a row, all in one row where they fit; under them the places of every country ticked, each a photo with its
+   checkbox. Hover only where there is a mouse: a phone keeps it after a tap, and an unticked tile would look ticked.
+   No container queries here: when the script ticks a box while the page loads (a link that brings a place), Chrome can
+   leave everything inside a box with container-type undrawn, and the visitor sees no country at all (seen in Chrome 134
+   to 147, no longer in 159; tests/test_enquiry.py loads such links again and again) */
+.by-country{min-width:0}
 .countries{display:flex;flex-wrap:wrap;gap:.5rem}
-.country-tab{flex:1 1 calc((100% - 1.1rem) / 3);display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:.7rem .6rem .6rem;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white);color:var(--ink);font:400 .75rem/1.4 var(--sans);text-align:left;cursor:pointer}
-.country-tab:hover{border-color:var(--ink)}
+.country-tab{position:relative;flex:1 1 min((43rem - 100%) * 999,(100% - 1.1rem) / 3);  /* 0, so all in one row, from 43rem on */
+  display:flex;flex-direction:column;align-items:flex-start;min-width:0;padding:.7rem .6rem .6rem;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white);color:var(--ink);font:400 .75rem/1.4 var(--sans);cursor:pointer}
+.country-tab input{position:absolute;top:.6rem;right:.6rem;width:1.125rem;height:1.125rem;margin:0;accent-color:var(--ink);cursor:pointer}
 .flag{display:block;width:1.75rem;height:auto;margin-bottom:.5rem;outline:1px solid rgba(23,20,15,.12)}
 .country-name{font-weight:600;font-size:.875rem;line-height:1.35}
 .country-held{color:var(--ink-2)}
-.country-tab.has-choice{border-color:var(--ink);background:var(--cream-2)}
-.has-choice .country-held{font-weight:600;color:var(--ink)}
-.country-tab[aria-expanded="true"]{border-color:var(--ink);background:var(--ink);color:var(--cream)}
-.country-tab[aria-expanded="true"] .country-held{color:var(--cream)}
-@media (forced-colors:active){.country-tab[aria-expanded="true"]{border:2px solid Highlight}}
-.country{order:1;flex:1 0 100%;min-width:0;margin:0;padding:1rem;border:1px solid var(--ink);border-radius:var(--radius);background:var(--white)}
-.country>legend{float:left;width:100%;padding:0;margin-bottom:.6rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
+.country-tab:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--cream)}
+.country-tab:has(input:checked) input{accent-color:var(--cream)}
+.country-tab:has(input:checked) .country-held{color:var(--cream)}
+.country-tab:has(input:focus-visible),.place-pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+@supports selector(:has(a)){.country-tab input:focus-visible,.place-pick input:focus-visible{outline:none}}
+.country{order:1;flex:1 0 100%;min-width:0;margin:.35rem 0 0;padding:0;border:0}
+.country>legend{float:left;width:100%;padding:0;margin-bottom:.5rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
 .country>legend + *{clear:both}
-.country>.small{margin:-.35rem 0 .75rem}
-.country>.picks{margin-top:.85rem}
-.place-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
-.place-pick{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden;cursor:pointer}
-.place-pick:hover{border-color:var(--ink)}
-.place-pick img{display:block;width:100%;aspect-ratio:4/3;height:auto;object-fit:cover;background:var(--cream-2)}
-.place-pick:first-child:nth-last-child(odd){grid-column:1/-1}  /* an odd number: the first photo takes the whole row */
-.place-pick:first-child:nth-last-child(odd) img{aspect-ratio:2/1}
-.place-pick input{position:absolute;top:.45rem;left:.45rem;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--ink);cursor:pointer}
-.place-pick-name{display:block;flex:1;padding:.4rem .55rem .5rem;font-weight:600;font-size:.8125rem;line-height:1.3;color:var(--ink)}
+@media (scripting:enabled){  /* one country open: its tile says the name already */
+  .countries:not(:has(.country:not([hidden]) ~ .country:not([hidden]))) .country>legend{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+/* on a phone two or three photos in a row, all of one height: 1, 2, 3, 2 + 2 or 3 + 2 */
+.place-picks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.5rem}
+.place-pick{position:relative;grid-column:span 3;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden;cursor:pointer}
+.place-picks--3 .place-pick,.place-picks--5 .place-pick:nth-child(-n+3){grid-column:span 2}
+.place-picks--1 .place-pick{grid-column:1/-1}
+.place-pick img{display:block;width:100%;height:6rem;object-fit:cover;background:var(--cream-2)}
+.place-pick input{position:absolute;top:.4rem;left:.4rem;width:1.25rem;height:1.25rem;margin:0;accent-color:var(--ink);cursor:pointer}
+.place-pick-name{display:block;flex:1;padding:.35rem .5rem .45rem;font-weight:600;font-size:.8125rem;line-height:1.3;color:var(--ink)}
 .place-pick:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .place-pick:has(input:checked) .place-pick-name{background:var(--cream-2)}
-.place-pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-@supports selector(:has(a)){.place-pick input:focus-visible{outline:none}}
-@media (forced-colors:active){.place-pick:has(input:checked){border:2px solid Highlight;box-shadow:none}}
-@container (max-width:19rem){.country-tab{flex-basis:calc((100% - .6rem) / 2)}}
-@container (min-width:22rem){.country-tab{padding-inline:.75rem}.country-name{font-size:.9375rem}}
-@container (min-width:36rem){  /* the places in one row, each photo as wide as the row allows */
-  .place-picks{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,16rem)}
-  .place-pick:first-child:nth-last-child(odd){grid-column:auto}
-  .place-pick img,.place-pick:first-child:nth-last-child(odd) img{height:9rem;aspect-ratio:auto}
+@media (hover:hover){.country-tab:hover,.place-pick:hover{border-color:var(--ink)}}
+@media (forced-colors:active){.country-tab:has(input:checked),.place-pick:has(input:checked){border:2px solid Highlight;box-shadow:none}}
+@media (max-width:21.49rem){.country-tab{flex-basis:calc((100% - .6rem) / 2)}.place-picks:not(.place-picks--1) .place-pick:nth-child(n){grid-column:span 3}}
+@media (min-width:24.5rem){.country-tab{padding-inline:.75rem}.country-name{font-size:.9375rem}}
+/* the places in one row, each photo as wide as the row allows; not from 56rem to 60.5rem, where the card beside the
+   questions leaves them hardly more room than a phone */
+@media (min-width:38.5rem) and (max-width:55.99rem),(min-width:60.5rem){
+  .place-picks{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,16rem);gap:.6rem}
+  .place-picks .place-pick:nth-child(n){grid-column:auto}
+  .place-pick img{height:9rem}
 }
-@container (min-width:43rem){.country-tab{flex-basis:0}}
-.credit-line{margin:.75rem 0 0;max-width:46rem;font-size:.75rem;line-height:1.5;color:var(--ink-2)}
+.credit-line{margin:.6rem 0 0;max-width:46rem;font-size:.75rem;line-height:1.5;color:var(--ink-2)}
 .credit-line a{color:inherit}
 .nowrap{white-space:nowrap}
 .stepper{display:inline-flex;align-items:stretch;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white)}
@@ -331,7 +339,7 @@ th{color:var(--ink);font-weight:600}
 .filter-sheet::backdrop{background:rgba(23,20,15,.45)}
 @media (forced-colors:active){.filter-sheet{border:1px solid CanvasText;border-bottom:0}}
 .filter-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;border-bottom:1px solid var(--line)}
-.filter-sheet-head h2{margin:0;font-size:var(--step-1)}
+.filter-sheet-head :is(h2,h3){margin:0;font-size:var(--step-1)}
 .filter-close{min-width:2.75rem;min-height:2.75rem;border:1px solid var(--line);border-radius:var(--radius);background:transparent;color:var(--ink);font-size:1.4rem;line-height:1;cursor:pointer}
 .filter-sheet-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 1.25rem}
 .filter-sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1.25rem calc(.85rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--white)}
@@ -379,8 +387,9 @@ th{color:var(--ink);font-weight:600}
 .has-lightbox{overflow:hidden}
 .lightbox{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#110f0b;color:#e7e1d3}
 .lightbox::backdrop{background:#110f0b}
-.lightbox[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-.lightbox-bar{display:flex;align-items:center;gap:1rem;padding:.75rem clamp(1rem,.5rem + 2vw,2rem)}
+.lightbox[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}  /* a long title is cut, it never widens the view */
+.lightbox-bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;padding:.75rem clamp(1rem,.5rem + 2vw,2rem)}
+.lightbox-facts{flex:1 0 100%;margin:-.35rem 0 0;padding-right:3.5rem;font-size:.8125rem;line-height:1.4;color:#bdb6a6}  /* clear of the round close button above it */
 .lightbox-title{flex:1;min-width:0;margin:0;font:400 var(--step-1)/1.2 var(--serif);color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lightbox-count{font:400 var(--step-0)/1 var(--serif);font-variant-numeric:tabular-nums}
 .lightbox-close{width:2.75rem;height:2.75rem;border:1px solid rgba(255,255,255,.4);border-radius:50%;background:transparent;color:#fff;font-size:1.5rem;line-height:1;cursor:pointer}
@@ -392,17 +401,34 @@ th{color:var(--ink);font-weight:600}
 .lightbox-prev{left:clamp(.5rem,1.5vw,1.5rem)}
 .lightbox-next{right:clamp(.5rem,1.5vw,1.5rem)}
 .lightbox-nav:disabled,.lightbox-nav[aria-disabled="true"]{opacity:.25;cursor:default}
+.lightbox-take.is-taken{background:transparent;border-color:rgba(255,255,255,.75);color:#fff}
 .lightbox-close:hover,.lightbox-nav:not(:disabled):not([aria-disabled="true"]):hover{background:#fff;color:var(--ink)}
 .lightbox-bar{grid-row:1;grid-column:1}
 .lightbox-figure{grid-row:2;grid-column:1}
 .lightbox-enquire{grid-row:3;grid-column:1;justify-self:center;margin:0 1rem 1rem;text-align:center}  /* the stay's enquiry, under the photo */
 .lightbox.has-enquire .lightbox-figure img{max-height:calc(100vh - 12.5rem);max-height:calc(100dvh - 12.5rem)}
+.lightbox-stay{display:grid;justify-items:center;gap:.35rem}
+.lightbox-details{padding:.35rem .5rem;color:#e7e1d3;font-weight:600;font-size:.875rem;line-height:1.3}
+.lightbox.has-stay .lightbox-figure img{max-height:calc(100vh - 16rem);max-height:calc(100dvh - 16rem)}
 @media (max-width:47.99rem){  /* phones: the arrows under the photo, so they never cover it; the enquiry between them */
   .lightbox-figure img,.lightbox.has-enquire .lightbox-figure img{max-height:calc(100vh - 13rem);max-height:calc(100dvh - 13rem)}
+  .lightbox.has-stay .lightbox-figure img{max-height:calc(100vh - 17rem);max-height:calc(100dvh - 17rem)}
   .lightbox-nav{position:static;grid-row:3;grid-column:1;margin:0}
   .lightbox-prev{justify-self:start;margin:0 0 1rem 1rem}
   .lightbox-next{justify-self:end;margin:0 1rem 1rem 0}
   .lightbox-enquire{align-self:start;max-width:calc(100% - 9rem);margin:0 0 1rem}
+}
+@media (max-height:30rem){  /* a phone held sideways: one line above the photo, one below, the height for the photo */
+  .lightbox-bar{flex-wrap:nowrap;padding-block:.35rem}
+  .lightbox-title{flex:0 1 auto}
+  .lightbox-count{margin-left:auto}
+  .lightbox-facts{order:-1;flex:1 1 0;min-width:0;margin:0;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lightbox-title{order:-2}
+  .lightbox-figure{padding-bottom:.35rem}
+  .lightbox .credit{margin-top:.35rem}
+  .lightbox-stay{grid-auto-flow:column;align-items:center;gap:1rem}
+  .lightbox-enquire,.lightbox-nav{margin-bottom:.5rem}
+  .lightbox-figure img,.lightbox.has-enquire .lightbox-figure img,.lightbox.has-stay .lightbox-figure img{max-height:calc(100vh - 9.5rem);max-height:calc(100dvh - 9.5rem)}
 }
 .credit{font-size:.75rem;line-height:1.4;color:var(--ink-2)}
 
@@ -506,18 +532,19 @@ th{color:var(--ink);font-weight:600}
 .prose figure .credit{margin-top:.5rem}
 .table-wrap{overflow-x:auto;margin-bottom:1rem}
 
-/* ---------- enquiry: six numbered questions; the card "Your trip so far" beside them from 56rem (it stays in view
-   while the form scrolls), before the buttons below that; "Or write to us directly" under the form ---------- */
+/* ---------- enquiry: four short steps; from 56rem the card "Your trip so far" beside them (it stays in view while the
+   form scrolls); "Or write to us directly" under the form ---------- */
 .enquire{display:grid;gap:clamp(2.5rem,2rem + 3vw,4.5rem)}
-.form{display:grid;gap:1.75rem;counter-reset:step}
-.form-main,.form-end{display:grid;gap:1.75rem;min-width:0}
-.form .form-legend{margin:0}
+.form{display:grid;gap:2rem;counter-reset:step}
+.form-main{display:grid;gap:2rem;min-width:0}
+.form-end{display:grid;gap:.6rem;min-width:0}
+.form-end :is(.actions,.small,.fallback){margin:0}
+.form-end .status{min-height:0}
+@media (max-width:39.99rem){.form-end .actions .button{flex:1 1 auto;padding-inline:1rem}}  /* the two buttons share the width, side by side where they fit */
 .step-title{counter-increment:step;display:flex;align-items:center;gap:.7rem;margin:0;font:400 var(--step-1)/1.3 var(--serif);color:var(--ink)}  /* an h2, in the legend where the group has one */
 .step-title::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:2rem;height:2rem;border:1px solid var(--ink);border-radius:50%;font:600 .875rem/1 var(--sans)}
-.step-pair{display:grid;gap:1.25rem;min-width:0}
-.step-pair .choice>legend{margin-bottom:.6rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
-.step-hint{margin:0}
-.trip{min-width:0;padding:1.25rem 1.35rem;border:1px solid var(--ink);border-radius:var(--radius);background:var(--white)}
+.step-pair{display:grid;gap:1rem;min-width:0}
+.trip{display:none;min-width:0;padding:1.25rem 1.35rem;border:1px solid var(--ink);border-radius:var(--radius);background:var(--white)}
 .trip-title{margin:0 0 .85rem;font-size:var(--step-1)}
 .trip-list{display:grid;gap:.7rem;margin:0}
 .trip-list div{display:grid;gap:.15rem;padding-bottom:.7rem;border-bottom:1px solid var(--line)}
@@ -528,7 +555,7 @@ th{color:var(--ink);font-weight:600}
 @media (min-width:56rem){
   .form{grid-template-columns:minmax(0,1fr) minmax(15rem,19rem);column-gap:clamp(2rem,1rem + 3vw,4rem);align-items:start}
   .form-main,.form-end{grid-column:1}
-  .trip{grid-column:2;grid-row:1 / span 2}
+  .trip:not([hidden]){display:block;grid-column:2;grid-row:1 / span 2}
   .trip-list dd{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}  /* a long list in three lines: the form above shows it whole */
 }
 @media (min-width:56rem) and (max-height:47.99rem){.trip-list dd{-webkit-line-clamp:2;line-clamp:2}}
@@ -538,23 +565,33 @@ th{color:var(--ink);font-weight:600}
 @media (min-width:56rem) and (scripting:none){.form{grid-template-columns:minmax(0,1fr)}}  /* without the script there is no card */
 .field-row{display:grid;gap:1rem}
 @media (min-width:40rem){.field-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.field-row--numbers{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
-@media (min-width:40rem){.field-row--numbers{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.field-row--dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}  /* the two dates side by side, on a phone too */
+.field-row--dates input{min-width:0;-webkit-appearance:none;appearance:none}  /* an iPhone gives a date field a width of its own */
+.field-row--dates input::-webkit-date-and-time-value{min-height:1.4em;text-align:left}
+.field-row--numbers{grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
 .field-row--numbers .field{align-content:end}
+@media (min-width:40rem){.field-row--dates,.field-row--numbers{gap:1rem}}
+@media (max-width:23.99rem){.field-row--dates input{padding-inline:.6rem;font-size:.9375rem}.field-row--numbers label{font-size:.8125rem}}
 .field{display:grid;gap:.35rem}
 .field label{font-weight:600;color:var(--ink);font-size:.9375rem}
 .field-hint{margin:0}
 .field input,.field select,.field textarea{width:100%;min-height:3rem;padding:.7rem .85rem;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white);color:var(--ink);font:400 1rem/1.4 var(--sans)}
-/* the choices: a fieldset per question, a group per country, a native checkbox or radio in each chip; the tick of the
-   box shows the choice besides the colour, and in forced colours the system draws the box itself */
+/* the choices: a fieldset per question, a native checkbox or radio in each chip; the tick of the box shows the choice
+   besides the colour, and in forced colours the system draws the box itself */
 .choice{display:grid;gap:1rem;min-width:0;margin:0;padding:0;border:0}
 .choice>legend{padding:0;margin-bottom:.9rem;font:400 var(--step-1)/1.3 var(--serif);color:var(--ink)}
+@media (max-width:25.99rem){  /* Hotel, Chalet and Apartment in one row on a phone, in every language */
+  #g-type .picks{gap:.4rem}
+  #g-type .pick input{left:.55rem}
+  #g-type .pick label{padding-inline:2rem .55rem}
+}
+#g-details{position:relative}
+.form-legend{position:absolute;top:0;right:0;margin:0;line-height:1.55rem}  /* on the line of the first label, its height; a screen reader hears "required" on each field */
 .choice-group{min-width:0;margin:0;padding:0;border:0}
-.choice-group>legend{padding:0;margin-bottom:.45rem;font:600 .75rem/1.4 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--accent-dark)}
-.choice-list{display:grid;gap:1rem}
+.choice-group>legend{padding:0;margin-bottom:.35rem;font-weight:600;font-size:.9375rem;color:var(--ink)}
 .picks{display:flex;flex-wrap:wrap;gap:.5rem}
 .pick{position:relative;display:inline-flex;align-items:stretch;min-height:2.75rem;border:1px solid #b9b09d;border-radius:var(--radius);background:var(--white);color:var(--ink)}
-.pick:hover{border-color:var(--ink)}
+@media (hover:hover){.pick:hover{border-color:var(--ink)}}
 /* the label is the whole chip; the box lies over its left padding, so every point inside the border ticks it */
 .pick input{position:absolute;left:.8rem;top:50%;width:1.125rem;height:1.125rem;margin:-.5625rem 0 0;accent-color:var(--ink);cursor:pointer}
 .pick label{flex:1;display:flex;align-items:center;flex-wrap:wrap;gap:.1rem .45rem;padding:.5rem .9rem .5rem 2.475rem;font-weight:600;font-size:.875rem;line-height:1.3;cursor:pointer}
@@ -562,24 +599,58 @@ th{color:var(--ink);font-weight:600}
 .pick:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 @supports selector(:has(a)){.pick input:focus-visible{outline:none}}
 @media (forced-colors:active){.pick:has(input:checked){border-width:2px;border-color:Highlight}}
-.on-request{padding:.05rem .4rem;border:1px solid var(--accent);border-radius:var(--radius);font-size:.75rem;font-weight:600;letter-spacing:.02em;color:var(--accent-dark)}
-.house-toggle{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;padding:.5rem .9rem;border:1px dashed var(--ink);border-radius:var(--radius);background:transparent;color:var(--ink);font:600 .875rem/1.2 var(--sans);cursor:pointer}
-.house-toggle::after{content:"▾";content:"▾" / "";transition:transform .2s}
-.house-toggle[aria-expanded="true"]::after{transform:rotate(180deg)}
-.house-toggle:hover{background:var(--cream-2)}
-.house-list{flex-basis:100%;padding:.75rem 0 .75rem .9rem;border-left:2px solid var(--line)}
-.choice-notes{margin:0;padding:0;list-style:none;display:grid;gap:.35rem;font-size:.9375rem;color:var(--ink)}
-.choice-notes p,.choice-notes li{margin:0}
-/* without the script every place, every stay, every house and the ages show (the buttons that need it are hidden below) */
-@media (scripting:none){.country[hidden],.house-list[hidden]{display:block !important}.field--ages[hidden]{display:grid !important}.country-tab{display:none}}
+/* the stays as small cards (houses in the sheet of their collection too): the photo and the name open the stay over the
+   form, the box under them takes it. The credit stands on the photo, as on every card */
+#g-stay{gap:0;scroll-margin-top:7rem}  /* the header's list link shows the step's title, too */
+.stay-note p{margin:0 0 .75rem;font-size:.9375rem;color:var(--ink)}
+/* two in a row, or three where each gets 11.5rem; in the sheet of houses up to four */
+.stay-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min((100% - .7rem) / 2,max(11.5rem,(100% - 1.3rem) / 3)),1fr));gap:.6rem;margin:0;padding:0;list-style:none}
+.house-sheet .stay-picks{grid-template-columns:repeat(auto-fill,minmax(min((100% - .7rem) / 2,max(11.5rem,(100% - 1.9rem) / 4)),1fr))}
+.stay-pick{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden}
+.stay-pick:has(>.pick input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.stay-pick-top{position:relative;flex:1}
+.stay-pick-top p{margin:0;padding-inline:.6rem}
+.stay-pick-media{position:relative;aspect-ratio:4/3;margin-bottom:.45rem;background:var(--cream-2)}
+.stay-pick-media figure,.stay-pick-media img{width:100%;height:100%;margin:0}
+.stay-pick-media img{object-fit:cover}
+.stay-pick-media .credit{position:absolute;right:0;bottom:0;max-width:100%;margin:0;padding:.1rem .35rem;background:rgba(23,20,15,.6);color:#fff;font-size:.6875rem;line-height:1.3}
+.stay-pick-media .card-panel{padding:.75rem}
+.stay-pick-name{font-weight:600;font-size:.9375rem;line-height:1.3;color:var(--ink)}
+.stay-pick-meta,.stay-pick-more{font-size:.8125rem;line-height:1.4}
+.stay-pick-houses{margin:.35rem .6rem 0;font-weight:600;font-size:.8125rem;line-height:1.4;color:var(--accent-dark)}
+.stay-open{position:absolute;top:.4rem;left:.4rem;padding:.2rem .5rem;border-radius:var(--radius);background:rgba(23,20,15,.78);color:#fff;font-weight:600;font-size:.75rem;line-height:1.35;text-decoration:none}
+.stay-pick-top:has(.stay-open:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+@supports selector(:has(a)){.stay-open:focus-visible{outline:none}}
+.stay-pick>.pick{margin:.55rem .6rem .6rem}
+.stay-pick>.pick label{padding-right:.5rem}
+@media (max-width:22.49rem){.stay-pick>.pick input{left:.5rem}.stay-pick>.pick label{padding-inline:1.875rem .2rem}}  /* the German words on the narrowest phones */
+.pick input:not(:checked) + label .pick-added,.pick input:checked + label .pick-add{display:none}
+@media (hover:hover){.stay-pick-top:hover .stay-open{background:var(--ink)}}
+@media (forced-colors:active){.stay-open{border:1px solid LinkText}.stay-pick:has(>.pick input:checked){border:2px solid Highlight;box-shadow:none}}
+.house-sheet .filter-sheet-body{padding-block:1rem}
+@media (min-width:48rem){.house-sheet{width:min(64rem,100% - 3rem);height:max-content;margin:auto;border-radius:12px}}
+/* what few guests need, folded up in one line */
+.more{border-block:1px solid var(--line)}
+.more summary{display:flex;align-items:center;gap:.25rem .75rem;padding:.9rem 0;list-style:none;color:var(--ink);cursor:pointer}
+.more summary::-webkit-details-marker{display:none}
+.more summary::after{content:"+";content:"+" / "";margin-left:auto;font-size:1.25rem;line-height:1;color:var(--accent)}
+.more[open] summary::after{content:"−";content:"−" / ""}
+.more-name{font-weight:600;font-size:.9375rem}
+.more-held{font-size:.875rem;color:var(--ink-2)}
+.more .choice{padding-bottom:1.1rem}
+/* without the script everything shows (the buttons that need it are hidden below) */
+@media (scripting:none){
+  .country[hidden],[data-when][hidden],.stay-picks[hidden]{display:grid !important}
+  .house-sheet:not([open]){display:block;position:static;width:auto;max-height:none;margin-top:1.25rem}
+  .house-sheet button{display:none}
+}
 .field textarea{resize:vertical}
 .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .status{min-height:1.5em;margin:0;font-weight:600;color:var(--ink)}
 .enquire-aside h2{font-size:var(--step-2)}
-.aside-title{margin-top:1.5rem;font-weight:600;color:var(--ink)}
 .enquire-aside{display:grid;gap:1.5rem 3rem;padding-top:clamp(2rem,1.5rem + 2vw,3rem);border-top:1px solid var(--line)}
 @media (min-width:56rem){.enquire-aside{grid-template-columns:repeat(auto-fill,minmax(max(19rem,(100% - 6rem) / 3),1fr));align-items:start}}  /* three columns, two where the e-mail address would not fit */
-.enquire-direct h2,.enquire-how .aside-title,.enquire-aside .quote--aside{margin-top:0}
+.enquire-direct h2,.enquire-aside .quote--aside{margin-top:0}
 
 /* ---------- map ---------- */
 .map{position:relative;border:1px solid var(--line);border-radius:var(--radius);background:#dde3e0;overflow:hidden}

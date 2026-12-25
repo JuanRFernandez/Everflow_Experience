@@ -489,12 +489,14 @@ def number(v):
     return re.sub(r'\d{4,}', lambda m: f'{int(m.group(0)):,}'.replace(',', sep), str(v))
 
 
+def count_texts(x, keys):
+    """The figures a stay states, in words: ['12–16 guests', '7 bedrooms'] for the keys of COUNTS in `keys`."""
+    return [ui(one) if str(x[key]) == '1' else ui(many, n=number(x[key])) for key, one, many in COUNTS if key in keys and x.get(key)]
+
+
 def facts_row(x):
     """Guests · Bedrooms · Bathrooms · m²: the figures a stay states, the others left out."""
-    items = []
-    for key, one, many in COUNTS:
-        if x.get(key):
-            items.append(ui(one) if str(x[key]) == '1' else ui(many, n=number(x[key])))
+    items = count_texts(x, [key for key, _, _ in COUNTS])
     if x.get('size_m2'):
         size = str(x['size_m2'])
         items.append((ui('about {n}', n=number(size[6:])) if size.startswith('about ') else number(size)) + ' m²')
@@ -523,26 +525,6 @@ def place_types(slug):
     """The types of stay we work with at a place, in the order of STAY_TYPES: [] where no stay is listed yet."""
     found = {k for p in partners_in(slug) for k in stay_types(p)}
     return [k for k in STAY_TYPES if k in found]
-
-
-def list_join(items):
-    """['chalets', 'apartments'] -> 'chalets and apartments'; three or more: 'a, b and c', in the page's language."""
-    items = list(items)
-    if len(items) < 2:
-        return ''.join(items)
-    out = ui('{a} and {b}', a=', '.join(items[:-1]), b=items[-1])
-    if LANG == 'es' and re.match(r'h?[ií](?![aeoáéó])', items[-1], re.I) and out.endswith(' y ' + items[-1]):
-        out = out[:-len(items[-1]) - 3] + ' e ' + items[-1]  # Spanish writes "e" before the sound i, as the form's script does
-    return out
-
-
-def offer_sentence(place):
-    """'In Laax we currently work with: apartments.' for a place that lacks a type, else ''."""
-    kinds = place_types(place['slug'])
-    if not kinds or len(kinds) == len(STAY_TYPES):
-        return ''
-    return ui('In {place} we currently work with: {types}.', place=tro(place['name']),
-              types=list_join([lower_kind(ui(TYPE_PLURAL[k])) for k in kinds]))
 
 
 def enquire_link(p, r=None):
@@ -995,11 +977,11 @@ def breadcrumb(items):
     return f'<nav class="breadcrumb" aria-label="{a(ui("Breadcrumb"))}"><ol>{"".join(lis)}</ol></nav>'
 
 
-def page_head(eyebrow_text, h1, lead=None, actions='', crumbs=None):
+def page_head(eyebrow_text, h1, lead=None, actions='', crumbs=None, short=False):
     crumbs_html = breadcrumb(crumbs) if crumbs else ''
     lead_html = f'<p class="lead">{t(lead)}</p>' if lead else ''
     actions_html = f'<div class="actions">{actions}</div>' if actions else ''
-    return f'''<section class="page-head">
+    return f'''<section class="page-head{" page-head--short" if short else ""}">
   <div class="wrap">
     {crumbs_html}
     {eyebrow(eyebrow_text)}
@@ -1660,28 +1642,26 @@ def flag(country_slug):
             f'<path fill="{first}" d="{stripes[0]}"/><path fill="{last}" d="{stripes[1]}"/>{"".join(more)}</svg>')
 
 
-def by_country(key, prefix, groups, attrs=lambda slugs: '', lead=False):
-    """The places of a question (the enquiry's "Where to?", the filter Where), the country first: a button per country,
-    with its flag and what it holds ("4 places", "13 stays"), opens the photos of its places, one country at a time.
-    Under them, "Anywhere in Austria" takes the whole country: a checkbox of its own, with the country's slug as its value
-    and its places in data-places. `groups` holds (country, its places' slugs, what the button says); `attrs` gives the
-    data-* of a place or, for all its places together, of a country. A country's places follow its button in the page, so
-    the keyboard and a screen reader go from one into the other; the stylesheet sets the buttons side by side above them.
-    The script (byCountry in everflow.js) opens and closes; without it every country shows its places, without the buttons."""
+def by_country(key, prefix, groups, attrs=lambda slugs: ''):
+    """The places of a question (the enquiry's "Where to?", the filter Where), the country first: a box per country, with
+    its flag and what it holds ("4 places", "13 stays"). Once it is ticked its places show in photos: the country by itself
+    stands for all of them (data-places), a place ticked narrows it. `groups` holds (country, its places' slugs, what the
+    box says); `attrs` gives the data-* of a place or, for all its places together, of a country. A country's places
+    follow its box in the page, so the keyboard and a screen reader go from one into the other; the stylesheet sets the
+    boxes side by side above them. The script (byCountry in everflow.js) shows and hides the photos; without it every
+    country shows its own."""
     out = []
     for c, slugs, held in groups:
         name, box = tr(c['name']), f'{prefix}-country-{c["slug"]}'
-        # on a phone two photos a row; of an odd number the first takes a row of its own
-        photos = ''.join(place_pick(s, f'{prefix}-{s}', key, attrs([s]),
-                                    f'(min-width: 40rem) 16rem, {92 if i == 0 and len(slugs) % 2 else 46}vw') for i, s in enumerate(slugs))
-        whole = pick(f'{prefix}-{c["slug"]}', key, c['slug'], tr(c['anywhere']),
-                     attrs=f' data-name="{a(name)}" data-places="{" ".join(slugs)}"{attrs(slugs)}')
-        out.append(f'<button type="button" class="country-tab" data-country-tab aria-expanded="false" aria-controls="{box}">'
+        # on a phone two or three photos a row, small enough for the 400 px file; a single one takes the whole row
+        sizes = f'(min-width: 40rem) 16rem, {60 if len(slugs) == 1 else 32}vw'
+        photos = ''.join(place_pick(s, f'{prefix}-{s}', key, attrs([s]), sizes) for s in slugs)
+        out.append(f'<label class="country-tab" for="{prefix}-{c["slug"]}"><input type="checkbox" id="{prefix}-{c["slug"]}" name="{key}" '
+                   f'value="{c["slug"]}" data-name="{a(name)}" data-places="{" ".join(slugs)}" data-panel="{box}"{attrs(slugs)}>'
                    f'{flag(c["slug"])}<span class="country-name">{e(name)}</span> <span class="country-held" data-held="{a(held)}" '
-                   f'data-one="{a(ui("1 chosen"))}" data-many="{a(ui("{n} chosen"))}">{e(held)}</span></button>'
+                   f'data-one="{a(ui("1 chosen"))}" data-many="{a(ui("{n} chosen"))}">{e(held)}</span></label>'
                    f'<fieldset class="country" id="{box}" hidden><legend>{e(name)}</legend>'
-                   + (f'<p class="small">{t(tr(c["lead"]))}</p>' if lead else '')
-                   + f'<div class="place-picks">{photos}</div><div class="picks">{whole}</div>{photo_credits(slugs)}</fieldset>')
+                   f'<div class="place-picks place-picks--{len(slugs)}">{photos}</div>{photo_credits(slugs)}</fieldset>')
     return f'<div class="by-country" data-by-country><div class="countries" role="group" aria-label="{a(ui("Country"))}">{"".join(out)}</div></div>'
 
 
@@ -1991,20 +1971,75 @@ def pick(cid, name, value, text=None, kind='checkbox', attrs='', inner=None):
             f'<label for="{cid}">{inner if inner is not None else e(text)}</label></span>')
 
 
+PICK_SIZES = '(min-width: 40rem) 12.5rem, 32vw'  # the photo of a small card: small enough for the 400 px file (photos.py small)
+
+
+def stay_pick(p, r=None):
+    """A stay of the enquiry's "Where to stay" as a small card: a hotel, a collection, or one of its houses (r). Its photo
+    opens it over the form, so nothing chosen is lost: a hotel or a house shows its photos, a collection its houses
+    (house_sheet); the box under it takes it. The link leads to the stay's page, for a visitor without the script and
+    for a stay without photos."""
+    x = r if r is not None else p
+    name = r['name'] if r is not None else tro(p['name'])
+    if r is not None:
+        cid, key, value, label = f'h-{slugify(name)}', 'house', name, name
+        href = localized(f'/stay/{p["slug"]}/#{slugify(name)}')
+        meta = count_texts(r, ('guests', 'bedrooms')) or [tr(r.get('kind') or TYPE_NAME[stay_types(p, r)[0]])]
+        more = [tr(s) for s in ([r['ski_access']] if r.get('ski_access') else []) + list(r.get('highlights', []))][:2]
+    else:
+        cid, key, value, label = f's-{p["slug"]}', 'stay', p['slug'], stay_label(p)
+        href = localized(f'/stay/{p["slug"]}/')
+        meta, more = [tr(p['kind']), tro(PLACE[p['place']]['name'])], []
+    phs = x.get('photos', [])
+    if phs:
+        media = (f'<figure>{img("assets/img/stays/" + p["slug"] + "/" + phs[0]["name"], "", PICK_SIZES)}'
+                 f'<figcaption class="credit">{e(credit_text(phs[0].get("credit", p["credit"])))}</figcaption></figure>')
+    else:
+        media = f'<div class="card-panel" aria-hidden="true"><span class="card-panel-country">{e(tr(p["kind"]))}</span></div>'
+    n = len(p.get('residences', [])) if r is None else 0
+    if n:
+        opens = f' data-opens="houses-{p["slug"]}"'
+        says = f'<span class="stay-open-label" data-one="{a(ui("See 1 option"))}" data-many="{a(ui("See {n} options"))}">{e(ui("See {n} options", n=n))}</span>'
+    elif phs:
+        opens, says = f' data-photos="{len(phs)}"', f'<span class="stay-open-label">{e(ui("See photos"))}</span>'
+    else:
+        opens = ' target="_blank" rel="noopener"'  # its page, in a tab of its own: the form stays as it is
+        says = f'<span class="stay-open-label">{e(ui("See details"))}</span><span class="visually-hidden"> ({e(ui("opens in a new tab"))})</span>'
+    own = f' data-stay="{p["slug"]}"' if r is not None else f' data-place="{p["place"]}"'
+    return (f'<li class="stay-pick" data-stay-card><div class="stay-pick-top"><div class="stay-pick-media">{media}</div>'
+            f'<p class="stay-pick-name">{e(name)}</p><p class="stay-pick-meta">{e(" · ".join(meta))}</p>'
+            + (f'<p class="stay-pick-more">{e(" · ".join(more))}</p>' if more else '')
+            + f'<a class="stay-open" href="{href}"{opens}>{says}<span class="visually-hidden">: {e(name)}</span></a></div>'
+            + ('<p class="stay-pick-houses" data-houses hidden></p>' if n else '')
+            + pick(cid, key, value, attrs=f' data-name="{a(label)}"{own} data-types="{" ".join(stay_types(p, r))}"',
+                   inner=f'<span class="pick-add">{e(ui("Add"))}</span><span class="pick-added">{e(ui("Added"))}</span><span class="visually-hidden">: {e(label)}</span>')
+            + '</li>')
+
+
+def house_sheet(p):
+    """The houses of a collection, in a sheet that opens over the form: each a small card with its own box."""
+    sid = f'houses-{p["slug"]}'
+    return f'''<dialog class="filter-sheet house-sheet" id="{sid}" data-house-sheet aria-labelledby="{sid}-title">
+          <div class="filter-sheet-head"><h3 id="{sid}-title">{e(tro(p["name"]))}</h3><button type="button" class="filter-close" data-sheet-close aria-label="{a(ui("Close"))}">×</button></div>
+          <div class="filter-sheet-body"><ul class="stay-picks">{"".join(stay_pick(p, r) for r in p["residences"])}</ul></div>
+          <div class="filter-sheet-foot"><span data-sheet-count data-one="{a(ui("1 chosen"))}" data-many="{a(ui("{n} chosen"))}"></span><button type="button" class="button" data-sheet-close>{e(ui("Done"))}</button></div>
+        </dialog>'''
+
+
 def enquire_page():
-    """The form: the trip first, the contact last; only name and e-mail are required. Every choice is a native checkbox
-    or radio with its <label for>, in fieldsets with legends, named like the link that fills it in
-    (/enquire/?destination=zermatt,megeve&type=chalet), so it works by keyboard and reads the same to a screen reader and
-    to an assistant that fills it in for a guest. The script (everflow.js) links the choices: the stays follow the
-    destinations and types chosen, a type the chosen destinations lack is marked "on request" with the sentence of
-    data-offer, a chosen collection opens its houses, and the address keeps the trip. Without the script every option
-    shows."""
+    """The form: four short steps, the trip first, the contact last; only name and e-mail are required, and what few
+    guests need waits until it is asked for (the activities, the dates in words, the phone, the children's ages). Every
+    choice is a native checkbox or radio with its <label for>, in fieldsets with legends, named like the link that
+    fills it in (/enquire/?destination=zermatt,megeve&type=chalet), so it works by keyboard and reads the same to a
+    screen reader and to an assistant that fills it in for a guest. The script (everflow.js) links the choices: the
+    stays follow the destinations and types chosen, a stay opens over the form, and the address keeps the trip.
+    Without the script every option shows."""
     en = PAGES['enquire']
     wa = SITE['whatsapp']
     req = '<span class="req" aria-hidden="true">*</span>'
     direct = endpoint()  # set: the form sends the enquiry to the Worker; empty: it opens the guest's e-mail app
     # both versions of a text are looked up, so the translations are ready before the Worker is switched on
-    lead = [tr(en['lead']), tr(en['lead_direct'])][bool(direct)]
+    privacy = [tr(en['privacy']), tr(en['privacy_direct'])][bool(direct)]
     send = [ui('Send by e-mail'), ui('Send enquiry')][bool(direct)]
     send_wa = [ui('Send on WhatsApp'), ui('Continue on WhatsApp')][bool(direct)]
     copy_it = [tr('If your e-mail app did not open, copy the message and paste it into an e-mail to {email}.'),
@@ -2020,10 +2055,6 @@ def enquire_page():
 
     def cap(name):
         return f' maxlength="{most[name]}"' if direct else ''
-
-    def group(name, picks, attrs=''):
-        return (f'<fieldset class="choice-group"{attrs}><legend>{e(name)}</legend>'
-                f'<div class="picks">{"".join(picks)}</div></fieldset>')
 
     def error(fid):
         return f'<p class="field-error" id="{fid}-error" hidden></p>'
@@ -2045,35 +2076,15 @@ def enquire_page():
                 f'inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" aria-describedby="{fid}-error">'
                 f'{error(fid)}</div>')
 
-    def dest_attrs(slugs):  # what the script reads of a place or a country: its types, and the sentence on a type a place lacks
-        kinds = [k for k in STAY_TYPES if any(k in place_types(s) for s in slugs)]
-        offer = offer_sentence(PLACE[slugs[0]]) if len(slugs) == 1 else ''
-        return f' data-types="{" ".join(kinds)}"' + (f' data-offer="{a(offer)}"' if offer else '')
+    def dest_attrs(slugs):  # what the script reads of a place or a country: the types of its stays, none where we list no stay
+        return f' data-types="{" ".join(k for k in STAY_TYPES if any(k in place_types(s) for s in slugs))}"'
     groups = [(c, [q['slug'] for q in places_in(c['slug'])]) for c in COUNTRIES]
     destinations = by_country('destination', 'd', [(c, slugs, ui('1 place') if len(slugs) == 1 else ui('{n} places', n=len(slugs)))
-                                                   for c, slugs in groups if slugs], dest_attrs, lead=True)
-    on_request = f'<span class="on-request" hidden><span class="visually-hidden">, </span>{e(ui("on request"))}</span>'
-    type_picks = ''.join(pick(f't-{k}', 'type', k, inner=e(ui(TYPE_NAME[k])) + on_request) for k in STAY_TYPES)
-    stay_groups, count = [], 0
-    for c in COUNTRIES:
-        picks = []
-        for p in PARTNERS:
-            if PLACE[p['place']]['country'] != c['slug']:
-                continue
-            count += 1
-            picks.append(pick(f's-{p["slug"]}', 'stay', p['slug'], stay_label(p),
-                              attrs=f' data-place="{p["place"]}" data-types="{" ".join(stay_types(p))}"'))
-            if p.get('residences'):  # the houses of a collection: a list that opens under it once it is chosen
-                houses = [pick(f'h-{slugify(r["name"])}', 'house', r['name'], r['name'],
-                               attrs=f' data-stay="{p["slug"]}" data-types="{" ".join(stay_types(p, r))}"')
-                          for r in p['residences']]
-                picks.append(f'<button type="button" class="house-toggle" aria-expanded="false" aria-controls="houses-{p["slug"]}" hidden>'
-                             f'<span>{e(ui("Choose a house ({n})", n=chr(0))).replace(chr(0), f"<span data-count>{len(houses)}</span>")}</span></button>'
-                             f'<fieldset class="choice-group house-list" id="houses-{p["slug"]}" data-stay="{p["slug"]}" hidden>'
-                             f'<legend class="visually-hidden">{e(ui("Houses of {name}", name=tro(p["name"])))}</legend>'
-                             f'<div class="picks">{"".join(houses)}</div></fieldset>')
-        if picks:
-            stay_groups.append(group(tr(c['name']), picks, f' data-country="{c["slug"]}"'))
+                                                   for c, slugs in groups if slugs], dest_attrs)
+    type_picks = ''.join(pick(f't-{k}', 'type', k, ui(TYPE_NAME[k])) for k in STAY_TYPES)
+    here = [p for c in COUNTRIES for p in PARTNERS if PLACE[p['place']]['country'] == c['slug']]  # in the order of the countries
+    stay_picks = ''.join(stay_pick(p) for p in here)
+    sheets = (chr(10) + '        ').join(house_sheet(p) for p in here if p.get('residences'))
     interest_picks = ''.join(pick(f'i-{x["slug"]}', 'interest', x['slug'], tr(x['title'])) for x in EXPERIENCES)
     reply_picks = (pick('r-email', 'reply', 'email', ui('E-mail'), 'radio', ' checked')
                    + pick('r-whatsapp', 'reply', 'whatsapp', 'WhatsApp', 'radio'))
@@ -2081,7 +2092,7 @@ def enquire_page():
         'name': ui('Name'), 'email': ui('E-mail'), 'phone': ui('Phone'), 'reply': ui('Reply by'),
         'destination': ui('Destination'), 'type': ui('Type of stay'), 'stay': ui('Where to stay'),
         'interest': ui('Activities'), 'arrival': ui('Arrival'), 'departure': ui('Departure'), 'dates': ui('Dates'),
-        'adults': ui('Adults'), 'children': ui('Children'), 'ages': ui("Children's ages"), 'rooms': ui('Rooms or bedrooms'),
+        'adults': ui('Adults'), 'children': ui('Children'), 'ages': ui("Children's ages"), 'rooms': ui('Rooms'),
         'page': ui('Page'), 'subject': ui('Trip enquiry: '), 'and': ui('{a} and {b}'),
         'none_here': ui("{places}: we'll propose stays that fit."),
         'nothing': ui("Nothing we list fits these choices yet: we'll propose stays that fit."),
@@ -2102,9 +2113,11 @@ def enquire_page():
         'not_sent': ui('We could not send your enquiry from this page. You can send it by e-mail or on WhatsApp instead, with the message ready.'),
         'phone_chars': ui('Please enter the phone number in digits, with the country code.'),
         'at_most': ui('Please choose at most {n}.'),
+        'add': ui('Add to my enquiry'), 'added': ui('In my enquiry'),
+        'details': ui('See details'), 'new_tab': ui('opens in a new tab'),
     }
     # "Your trip so far": what the form holds, in five lines; the script fills it in and shows it (without the script
-    # the form cannot be sent, and the card stays hidden). Beside the form from 56rem, before the buttons below that
+    # the form cannot be sent, and the card stays hidden). Beside the form from 56rem; a narrower screen has no room for it
     empty = ui('Not chosen yet')
     rows = [('where', ui('Where'), ''), ('stay', ui('Stay'), ''), ('interest', ui('Activities'), ''), ('when', ui('When'), ''),
             ('guests', ui('Guests'), f' data-adult="{a(ui("1 adult"))}" data-adults="{a(ui("{n} adults"))}"'
@@ -2115,71 +2128,73 @@ def enquire_page():
                  + ''.join(f'<div><dt>{e(label)}</dt><dd class="is-empty" data-trip-{key}{more}>{e(empty)}</dd></div>'
                            for key, label, more in rows)
                  + '</dl></section>')
-    body = f'''{page_head(tr(en["eyebrow"]), tr(en["h1"]), lead)}
+    body = f'''{page_head(tr(en["eyebrow"]), tr(en["h1"]), tr(en["lead"]), short=True)}
 <section class="section section--tight">
   <div class="wrap enquire">
     <form class="form" id="enquiry" novalidate data-email="{SITE["email"]}" data-whatsapp="{wa[0]["number"]}" data-lang="{LANG}"{f' data-endpoint="{a(direct)}"' if direct else ''} data-i18n="{a(json.dumps(words, ensure_ascii=False, separators=(',', ':')))}">
       <div class="form-main">
-      <p class="small form-legend">{ui("Only your name and e-mail are needed (marked *). Everything else helps us plan.")}</p>
       <fieldset class="choice" id="g-destination"{described("g-destination")}>
         <legend class="visually-hidden">{ui("Destination")}</legend>
         <h2 class="step-title">{ui("Where to?")}</h2>{group_error("g-destination")}
-        <p class="small step-hint">{ui("First the country, then the places you like.")}</p>
         {destinations}
-        <div class="picks">{pick("f-advise", "advise", "1", ui("Not sure yet: advise me"))}</div>
+        <div class="picks" data-unsure>{pick("f-advise", "advise", "1", ui("Not sure yet"))}</div>
       </fieldset>
-      <fieldset class="choice" id="g-type" aria-describedby="type-offer">
-        <legend><h2 class="step-title">{ui("What kind of stay?")}</h2></legend>
+      <div class="step-pair">
+      <h2 class="step-title">{ui("Where to stay")}</h2>
+      <fieldset class="choice" id="g-type">
+        <legend class="visually-hidden">{ui("Type of stay")}</legend>
         <div class="picks">{type_picks}</div>
-        <ul class="choice-notes" id="type-offer" data-offer-lines hidden></ul>
       </fieldset>
       <fieldset class="choice" id="g-stay"{described("g-stay")}>
-        <legend><h2 class="step-title">{ui("Where to stay")}</h2></legend>{group_error("g-stay")}
+        <legend class="visually-hidden">{ui("Where to stay")}</legend>{group_error("g-stay")}
         <p class="small list-note" data-list-note data-one="{a(ui("From your list: 1 stay."))}" data-many="{a(ui("From your list: {n} stays."))}" hidden></p>
-        <p class="small" data-stay-hint hidden>{ui("Choose a destination or a type to see the stays we work with there.")}</p>
-        <p data-show-all hidden><button type="button" class="button button--small button--ghost">{e(ui("Show all {n} stays", n=count))}</button></p>
-        <div class="choice-list" data-stay-list>{"".join(stay_groups)}</div>
-        <div class="choice-notes" data-stay-note hidden></div>
+        <div class="stay-note" data-stay-note role="status" aria-live="polite"></div>
+        <ul class="stay-picks" data-stay-list{lightbox_labels()} hidden>{stay_picks}</ul>
+        {sheets}
       </fieldset>
-      <fieldset class="choice" id="g-interest">
-        <legend><h2 class="step-title">{ui("What would you like to do?")}</h2></legend>
-        <div class="picks">{interest_picks}</div>
-      </fieldset>
+      </div>
       <div class="step-pair">
       <h2 class="step-title">{ui("When and who")}</h2>
       <fieldset class="choice" id="g-when">
-        <legend>{ui("When")}</legend>
-        <div class="field-row">
+        <legend class="visually-hidden">{ui("When")}</legend>
+        <div class="field-row field-row--dates">
           <div class="field"><label for="f-from">{ui("Arrival")}</label><input id="f-from" name="date_from" type="date" aria-describedby="f-from-error">{error("f-from")}</div>
           <div class="field"><label for="f-to">{ui("Departure")}</label><input id="f-to" name="date_to" type="date" aria-describedby="f-to-error">{error("f-to")}</div>
         </div>
         <div class="picks">{pick("f-flexible", "flexible", "1", ui("My dates are flexible"))}</div>
-        <div class="field"><label for="f-dates">{ui("Dates or season")}</label><input id="f-dates" name="dates" type="text"{cap("dates")} placeholder="{a(ui("For example: 4 to 11 February, or Easter"))}"></div>
+        <div class="field" data-when="flexible" hidden><label for="f-dates">{ui("Dates or season")}</label><input id="f-dates" name="dates" type="text"{cap("dates")} placeholder="{a(ui("For example: 4 to 11 February, or Easter"))}"></div>
       </fieldset>
       <fieldset class="choice" id="g-group">
-        <legend>{ui("Who is travelling")}</legend>
+        <legend class="visually-hidden">{ui("Who is travelling")}</legend>
         <div class="field-row field-row--numbers">
           {number_field("f-adults", "adults", ui("Adults"))}
           {number_field("f-children", "children", ui("Children"))}
-          {number_field("f-rooms", "rooms", ui("Rooms or bedrooms"))}
+          {number_field("f-rooms", "rooms", ui("Rooms"))}
         </div>
-        <div class="field field--ages" hidden><label for="f-ages">{ui("Children's ages")}</label><input id="f-ages" name="ages" type="text"{cap("ages")} aria-describedby="f-ages-hint"><p class="small field-hint" id="f-ages-hint">{ui("For example: 6, 9")}</p></div>
+        <div class="field" data-when="children" hidden><label for="f-ages">{ui("Children's ages")}</label><input id="f-ages" name="ages" type="text"{cap("ages")} aria-describedby="f-ages-hint"><p class="small field-hint" id="f-ages-hint">{ui("For example: 6, 9")}</p></div>
       </fieldset>
       </div>
+      <details class="more" data-more>
+        <summary><span class="more-name">{ui("Ski coaching and activities")}</span> <span class="more-held" data-held="{a(ui("optional"))}" data-one="{a(ui("1 chosen"))}" data-many="{a(ui("{n} chosen"))}">{ui("optional")}</span></summary>
+        <fieldset class="choice" id="g-interest">
+          <legend class="visually-hidden">{ui("What would you like to do?")}</legend>
+          <div class="picks">{interest_picks}</div>
+        </fieldset>
+      </details>
       <fieldset class="choice" id="g-details">
         <legend><h2 class="step-title">{ui("Your details")}</h2></legend>
+        <p class="small form-legend" aria-hidden="true">{ui("* required")}</p>
         <div class="field-row">
           <div class="field"><label for="f-name">{ui("Name")} {req}</label><input id="f-name" name="name" type="text"{cap("name")} autocomplete="name" required aria-describedby="f-name-error">{error("f-name")}</div>
           <div class="field"><label for="f-email">{ui("E-mail")} {req}</label><input id="f-email" name="email" type="email"{cap("email")} autocomplete="email" required aria-describedby="f-email-error">{error("f-email")}</div>
         </div>
-        <fieldset class="choice-group"><legend>{ui("How should we reply?")}</legend><div class="picks">{reply_picks}</div></fieldset>
-        <div class="field"><label for="f-phone">{ui("Phone")}</label><input id="f-phone" name="phone" type="tel"{cap("phone")} autocomplete="tel" aria-describedby="f-phone-hint f-phone-error"><p class="small field-hint" id="f-phone-hint">{ui("With the country code. Needed if we reply on WhatsApp.")}</p>{error("f-phone")}</div>
-        <div class="field"><label for="f-message">{ui("Anything else")}</label><textarea id="f-message" name="message" rows="5"{cap("message")}></textarea></div>
+        <fieldset class="choice-group"><legend>{ui("Reply by")}</legend><div class="picks">{reply_picks}</div></fieldset>
+        <div class="field" data-when="whatsapp" hidden><label for="f-phone">{ui("Phone")}</label><input id="f-phone" name="phone" type="tel"{cap("phone")} autocomplete="tel" aria-describedby="f-phone-hint f-phone-error"><p class="small field-hint" id="f-phone-hint">{ui("With the country code.")}</p>{error("f-phone")}</div>
+        <div class="field"><label for="f-message">{ui("Anything else")}</label><textarea id="f-message" name="message" rows="3"{cap("message")}></textarea></div>
       </fieldset>
       </div>
       {trip_card}
-      <div class="form-end">
-      <p class="small">{t(tr(en["privacy"]))}</p>{hp if direct else ""}
+      <div class="form-end">{hp if direct else ""}
       <div class="actions">
         <button class="button" type="submit">{send}</button>
         <button class="button button--ghost" type="button" id="send-whatsapp">{send_wa}</button>
@@ -2190,6 +2205,7 @@ def enquire_page():
         <label class="visually-hidden" for="f-copy">{ui("Copy message")}</label><textarea id="f-copy" rows="8" readonly></textarea>
         <button class="button button--small button--ghost" type="button" id="copy-message">{ui("Copy message")}</button>
       </div>
+      <p class="small">{t(privacy)}</p>
       <noscript><p class="small">{t(tr("This form needs JavaScript. Write to {email} or on WhatsApp.").replace("{email}", f"[{SITE['email']}](mailto:{SITE['email']})"))}</p></noscript>
       </div>
     </form>
@@ -2201,10 +2217,6 @@ def enquire_page():
           {"".join(f'<li><a href="https://wa.me/{w["number"]}" rel="noopener">WhatsApp {e(w["label"])}</a></li>' for w in wa)}
           <li><a href="https://www.instagram.com/{SITE["instagram"]}" rel="noopener">Instagram @{SITE["instagram"]}</a></li>
         </ul>
-      </div>
-      <div class="enquire-how">
-        <p class="aside-title">{e(tr(PAGES["start"]["lead"]))}</p>
-        {steps(PAGES["start"]["steps"], "start-list")}
       </div>
       {guest_quote(PAGES["testimonials"][0], cls="quote quote--aside", trip=False) if PAGES.get("testimonials") else ""}
     </aside>
@@ -2399,11 +2411,15 @@ def validate():
             problems.append(f'country {c["slug"]}: add its ISO code to COUNTRY_CODE in scripts/build.py (structured data, catalog)')
         if c['slug'] not in FLAGS:
             problems.append(f'country {c["slug"]}: add its flag to FLAGS in scripts/build.py (the buttons of by_country)')
-        for key in ('lead', 'anywhere'):
-            if not c.get(key):
-                problems.append(f'country {c["slug"]}: it needs its "{key}" in content/destinations.json (the enquiry form)')
+        if not c.get('lead'):
+            problems.append(f'country {c["slug"]}: it needs its "lead" in content/destinations.json (the destinations page, the catalog)')
         if c['slug'] in PLACE:
             problems.append(f'country {c["slug"]}: a place has the same slug (the links could not tell them apart)')
+    small = [p['image']['src'] for p in PLACES if (p.get('image') or {}).get('src')]
+    small += [f'assets/img/stays/{p["slug"]}/{x["photos"][0]["name"]}' for p in PARTNERS for x in [p] + p.get('residences', []) if x.get('photos')]
+    for base in small:
+        if variants(base)[0][0] > 400:
+            problems.append(f'{base}: it also shows small and has no 400 px file; run scripts/photos.py small')
     known = {'destination': PLACE, 'type': STAY_TYPES, 'stay': PARTNER, 'interest': EXPERIENCE}
     for key, value in parse_qsl(ENQUIRY_EXAMPLE.split('?', 1)[1]):  # the link llms.txt and the catalog show as an example
         if key not in ENQUIRY_QUERY or any(v not in known[key] for v in value.split(',') if key in known):

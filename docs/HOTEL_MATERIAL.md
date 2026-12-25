@@ -39,8 +39,10 @@ The steps are in `.claude/skills/hotels/SKILL.md`. What decides:
 3. Every photo carries the partner's **exact credit line**, never EverFlow's. If photos come
    from several photographers, ask whether one line covers all of them. Photos go through
    `scripts/photos.py` (WebP, sRGB, no metadata, in up to three sizes from 800 to 2400 px, so
-   phones load the small one and large screens a sharp one). The originals stay in Drive; the
-   script logs each source in the library folder, and `photos.py rebuild` redoes them all.
+   phones load the small one and large screens a sharp one). The cover of a stay, and of each of
+   its houses, also shows small in the enquiry form: `photos.py small` writes its 400 px file.
+   The originals stay in Drive; the script logs each source in the library folder, and
+   `photos.py rebuild` redoes them all.
 4. Brochures only when the partner allowed the download: `assets/stays/<partner>/`, byte for
    byte as the partner sent them.
 5. Never in this repository: room overviews, rate sheets, agreements, presentations made for

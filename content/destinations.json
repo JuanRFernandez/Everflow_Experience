@@ -3,37 +3,31 @@
     {
       "slug": "austria",
       "name": "Austria",
-      "anywhere": "Anywhere in Austria",
       "lead": "Tyrol and the Arlberg: old ski towns, big ski areas and quiet high plateaus."
     },
     {
       "slug": "france",
       "name": "France",
-      "anywhere": "Anywhere in France",
       "lead": "Chalet villages below Mont Blanc and the high slopes of Les 3 Vallées."
     },
     {
       "slug": "switzerland",
       "name": "Switzerland",
-      "anywhere": "Anywhere in Switzerland",
       "lead": "Glaciers, car-free villages and the classic resorts of the Swiss Alps."
     },
     {
       "slug": "germany",
       "name": "Germany",
-      "anywhere": "Anywhere in Germany",
       "lead": "The Zugspitze, the Berchtesgaden Alps, and Munich for a city night before or after the snow."
     },
     {
       "slug": "italy",
       "name": "Italy",
-      "anywhere": "Anywhere in Italy",
       "lead": "The Dolomites: big views, long lunches and skiing between the peaks."
     },
     {
       "slug": "argentina",
       "name": "Argentina",
-      "anywhere": "Anywhere in Argentina",
       "lead": "Las Leñas, in the Andes of Mendoza, for the southern winter."
     }
   ],
