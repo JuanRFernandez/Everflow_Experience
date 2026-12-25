@@ -419,11 +419,11 @@ with sync_playwright() as pw:
     pg.unroute('**/stay/aurelio-lech/')
     bare = next(p for p in PARTNERS if not p.get('photos') and not p.get('residences'))
     pg.goto(f'{BASE}/enquire/?destination={bare["place"]}')
-    with ctx.expect_page() as tab_of_its_own:
+    with ctx.expect_page() as new_tab:
         pg.click(opener(bare['slug']))
-    tab_of_its_own.value.wait_for_load_state()
-    check(urlparse(tab_of_its_own.value.url).path == f'/stay/{bare["slug"]}/' and pg.locator('dialog[open]').count() == 0, f'{bare["name"]}, without a photo: its page, in a tab of its own')
-    tab_of_its_own.value.close()
+    check(until(pg, lambda: urlparse(new_tab.value.url).path == f'/stay/{bare["slug"]}/', 10) and pg.locator('dialog[open]').count() == 0,  # a new tab is an empty page at first
+          f'{bare["name"]}, without a photo: its page, in a tab of its own ({new_tab.value.url})')
+    new_tab.value.close()
 
     # 5b. a collection opens the sheet of its houses
     pg.goto(BASE + '/enquire/?destination=megeve')
@@ -458,11 +458,11 @@ with sync_playwright() as pw:
     pg.click(opener('chalets-megeve'))
     pg.mouse.click(5, 5)
     check(pg.is_hidden(sheet), 'and so does a click beside it')
-    with ctx.expect_page() as tab_of_its_own:
+    with ctx.expect_page() as new_tab:
         pg.click(opener('chalets-megeve'), modifiers=['ControlOrMeta'])
-    tab_of_its_own.value.wait_for_load_state()
-    check(urlparse(tab_of_its_own.value.url).path == '/stay/chalets-megeve/' and pg.is_hidden(sheet), 'a click that asks for a new tab gets the page of the collection')
-    tab_of_its_own.value.close()
+    check(until(pg, lambda: urlparse(new_tab.value.url).path == '/stay/chalets-megeve/', 10) and pg.is_hidden(sheet),
+          f'a click that asks for a new tab gets the page of the collection ({new_tab.value.url})')
+    new_tab.value.close()
     pg.check('#t-apartment')
     check(offered(pg, 'chalets-megeve') == 'See 4 options' and sorted(houses(pg, 'chalets-megeve')) == ['Chalet 141', 'Chalet Alexandra', 'Lodge Elan', 'Lodge Manou'],
           f'apartment: the two lodges, and the houses taken before ({houses(pg, "chalets-megeve")})')
