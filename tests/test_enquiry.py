@@ -557,6 +557,19 @@ with sync_playwright() as pw:
     check(pg.is_visible('#i-summer') and pg.inner_text('.more-held') == '1 chosen' and pg.input_value('#f-dates') == 'Easter' and pg.is_visible('#f-dates'),
           'an activity and dates in words from the link are seen, though both are folded up otherwise')
 
+    # a first visit, nothing in the cache, whose link brings a place: Chrome 134 to 147 left what is inside a box with
+    # container-type undrawn in about one load of ten, and "Where to?" was empty (the note in everflow.css)
+    first = browser.new_context(viewport={'width': 390, 'height': 844})
+    first.route('**/no-such-file', lambda r: r.abort())  # with a route set, Playwright turns the cache off
+    vp = first.new_page()
+    empty = 0
+    for i in range(40):
+        vp.goto('about:blank')
+        vp.goto(BASE + '/enquire/?destination=' + ('lech' if i % 2 else 'megeve,zermatt&type=chalet'))
+        empty += not vp.eval_on_selector_all('#g-destination .country-tab', 'els => els.length && els.every(e => e.offsetHeight > 0)')
+    check(empty == 0, f'a link that brings a place, opened 40 times for the first time: the countries are always there ({empty} times not)')
+    first.close()
+
     # 8. the link out: the address keeps the trip, never the contact or free text; the language menu follows
     pg.goto(BASE + '/enquire/')
     pg.click(tile('austria'))
