@@ -208,6 +208,11 @@ The Spanish and Portuguese home pages have a section for guests from Brazil and 
 in Portuguese and Spanish, the flights, Las Leñas, the guide written for them), right after the hero;
 the English and German home pages leave it out. The guide itself is in every language.
 
+The intro of the home page is one short line on what we arrange, then who hosts. The line names the
+services one by one and promises no package; "the Alps and beyond" stands for every place, and a country
+is named there once it has a page. The line is also the description of the page in a search result and in
+the preview of a shared link.
+
 The home page shows first the six destinations `featured` in `content/destinations.json`, and the
 featured experiences four to a row (two by two on a tablet), like the four guides. "Destinations"
 lists the countries in the order of the file and, within each, the places with a stay of ours first.
