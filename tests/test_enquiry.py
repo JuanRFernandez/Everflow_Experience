@@ -436,12 +436,14 @@ with sync_playwright() as pw:
           'its page cannot be read: the cover stays, and nothing promises more')  # the cover may arrive after the page has failed
     pg.keyboard.press('Escape')
     pg.unroute('**/stay/aurelio-lech/')
-    bare = next(p for p in PARTNERS if not p.get('photos') and not p.get('residences'))
-    pg.goto(f'{BASE}/enquire/?destination={bare["place"]}')
+    # a stay without a photo: every stay has photos now, so the card of one is swapped for the card the build writes without them
+    pg.goto(BASE + '/enquire/?destination=lech')
+    pg.evaluate('([at, html]) => { document.querySelector(at).outerHTML = html; }', [card('rote-wand'), build.stay_pick(dict(build.PARTNER['rote-wand'], photos=[]))])
+    check(pg.locator(card('rote-wand') + ' img').count() == 0 and pg.inner_text(opener('rote-wand') + ' .stay-open-label') == 'See details', 'a stay without a photo: "See details"')
     with ctx.expect_page() as new_tab:
-        pg.click(opener(bare['slug']))
-    check(until(pg, lambda: urlparse(new_tab.value.url).path == f'/stay/{bare["slug"]}/', 10) and pg.locator('dialog[open]').count() == 0,  # a new tab is an empty page at first
-          f'{bare["name"]}, without a photo: its page, in a tab of its own ({new_tab.value.url})')
+        pg.click(opener('rote-wand'))
+    check(until(pg, lambda: urlparse(new_tab.value.url).path == '/stay/rote-wand/', 10) and pg.locator('dialog[open]').count() == 0,  # a new tab is an empty page at first
+          f'and it opens its page, in a tab of its own ({new_tab.value.url})')
     new_tab.value.close()
 
     # 5b. a collection opens the sheet of its houses
