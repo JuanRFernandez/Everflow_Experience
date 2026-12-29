@@ -3334,6 +3334,14 @@
       "9-hole golf course",
       "10 min walk to the centre"
     ],
+    "amenities": [
+      "Shuttle to the cable car",
+      "Indoor and outdoor pool",
+      "3,000 m² spa",
+      "Restaurant",
+      "9-hole golf course",
+      "10 min walk to the centre"
+    ],
     "features": [
       "pool",
       "spa"
@@ -3353,8 +3361,55 @@
       }
     ],
     "provider": "EverFlow is your contact before and during your stay. The stay itself is provided by Schlosshotel Kitzbühel, under the hotel's terms.",
-    "credit": "",
-    "photos": []
+    "credit": "Schlosshotel Kitzbühel",
+    "photos": [
+      {
+        "name": "exterior-autumn",
+        "alt": "Schlosshotel Kitzbühel from above in autumn, beside a lake and golf greens, with the town and the mountains behind"
+      },
+      {
+        "name": "indoor-pool",
+        "alt": "The indoor pool, between tall stone columns, with arched windows onto the garden"
+      },
+      {
+        "name": "lounge",
+        "alt": "The lounge, with an open fire, checked armchairs and a glass wine cabinet"
+      },
+      {
+        "name": "suite",
+        "alt": "A suite with a tall arched window onto the mountains"
+      },
+      {
+        "name": "attic-room",
+        "alt": "A bedroom under the roof, with a freestanding bathtub"
+      },
+      {
+        "name": "panorama-sauna",
+        "alt": "The panorama sauna in Swiss pine, with corner windows onto the mountains"
+      },
+      {
+        "name": "pine-room",
+        "alt": "A round room in Swiss pine, with a fireplace and stools cut from logs"
+      },
+      {
+        "name": "restaurant",
+        "alt": "The restaurant, with a wood-panelled wall and arched windows"
+      },
+      {
+        "name": "restaurant-red-room",
+        "alt": "The red room of the restaurant, with a window onto the mountains"
+      },
+      {
+        "name": "double-room",
+        "alt": "A double room with a mountain mural and a sofa corner",
+        "credit": "Schlosshotel Kitzbühel / Hannes Niederkofler"
+      },
+      {
+        "name": "bathroom",
+        "alt": "A bathroom with dark tiles, two basins and a glass shower",
+        "credit": "Schlosshotel Kitzbühel / Hannes Niederkofler"
+      }
+    ]
   },
   {
     "slug": "kempinski-berchtesgaden",
