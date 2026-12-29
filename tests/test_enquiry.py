@@ -436,9 +436,14 @@ with sync_playwright() as pw:
           'its page cannot be read: the cover stays, and nothing promises more')  # the cover may arrive after the page has failed
     pg.keyboard.press('Escape')
     pg.unroute('**/stay/aurelio-lech/')
-    # a stay without a photo: every stay has photos now, so the card of one is swapped for the card the build writes without them
+    # a stay without a photo: every stay has photos now, so the page is served with the card the build writes for one without
+    shown_card, bare_card = build.stay_pick(build.PARTNER['rote-wand']), build.stay_pick(dict(build.PARTNER['rote-wand'], photos=[]))
+    with open(os.path.join(ROOT, '_site', 'enquire', 'index.html'), encoding='utf-8') as f:
+        form_page = f.read()
+    check(form_page.count(shown_card) == 1, 'the card of the Rote Wand stands once on the page, as the build writes it')
+    pg.route('**/enquire/?destination=lech', lambda r: r.fulfill(body=form_page.replace(shown_card, bare_card), content_type='text/html; charset=utf-8'))
     pg.goto(BASE + '/enquire/?destination=lech')
-    pg.evaluate('([at, html]) => { document.querySelector(at).outerHTML = html; }', [card('rote-wand'), build.stay_pick(dict(build.PARTNER['rote-wand'], photos=[]))])
+    pg.unroute('**/enquire/?destination=lech')
     check(pg.locator(card('rote-wand') + ' img').count() == 0 and pg.inner_text(opener('rote-wand') + ' .stay-open-label') == 'See details', 'a stay without a photo: "See details"')
     with ctx.expect_page() as new_tab:
         pg.click(opener('rote-wand'))
