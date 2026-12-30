@@ -490,6 +490,47 @@
       "how": "By car from Geneva or Lyon in about two and a half hours, or by train to Moûtiers and then about 40 minutes by road. Helicopter and small-plane transfers land at the altiport."
     },
     {
+      "slug": "alta-badia",
+      "name": "Alta Badia",
+      "country": "italy",
+      "area": "Dolomites · South Tyrol",
+      "lat": 46.5697,
+      "lon": 11.9306,
+      "image": {
+        "src": "assets/img/destinations/alta-badia",
+        "alt": "The village of San Cassiano in the snow, below the peaks of the Dolomites in golden evening light",
+        "credit": "Aman Rosa Alpina",
+        "partner": "aman-rosa-alpina"
+      },
+      "tagline": "Six Ladin villages in the heart of the Dolomites, with direct access to the Sellaronda.",
+      "intro": "Alta Badia is a wide, sunny valley in the Dolomites, a UNESCO World Heritage Site, with six villages, Corvara, Colfosco, La Villa, San Cassiano, Badia and La Val, and a language of its own, Ladin. Most of its slopes are easy or intermediate, and they lead straight onto the Sellaronda, the ski circuit around the Sella massif.",
+      "facts": [
+        [
+          "Region",
+          "South Tyrol, Italy"
+        ],
+        [
+          "Ski area",
+          "130 km of slopes between 1,300 and 2,800 m, part of Dolomiti Superski (1,200 km on one ski pass)"
+        ],
+        [
+          "World Cup",
+          "The giant slalom on the Gran Risa in La Villa, in December"
+        ],
+        [
+          "Nearest airports",
+          "Bolzano (about 1.5 hours), Innsbruck (about 2 hours), Venice (about 2.5 hours)"
+        ],
+        [
+          "Best for",
+          "Families, long easy runs, the Sellaronda, lunch in a mountain hut"
+        ]
+      ],
+      "who": "Families and skiers who like long, easy days on the slopes with a good lunch in between, and anyone who wants to ski around the Sella massif in a day.",
+      "when": "Winter for skiing, with the World Cup races in December; summer for hiking, cycling and via ferrata.",
+      "how": "By car, San Cassiano is about an hour and a half from Bolzano Airport, two hours from Innsbruck Airport and two and a half hours from Venice Airport. By train to Brunico, a little over 30 km away, and on by bus or taxi."
+    },
+    {
       "slug": "cortina",
       "name": "Cortina d'Ampezzo",
       "map_label": "Cortina",

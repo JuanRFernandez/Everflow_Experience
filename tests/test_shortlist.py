@@ -18,7 +18,8 @@ ROOT = sys.argv[1]
 KEY = 'everflow-enquiry-list'
 PARTNERS = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
 HOTELS = [p for p in PARTNERS if not p.get('residences')]
-HOTEL = HOTELS[0]                                                        # a hotel: kept as a whole
+HOUSED = {p['place'] for p in PARTNERS if p.get('residences')}
+HOTEL = next(p for p in HOTELS if p['place'] not in HOUSED)              # a hotel, kept as a whole: the first of its place, so "Where to stay" shows it at once
 COLL = next(p for p in PARTNERS if p.get('residences'))                 # a collection: one of its houses is kept
 HOUSE = COLL['residences'][0]['name']
 WHOLE = [p for p in PARTNERS if p.get('residences')][1]                 # another collection, kept as a whole
