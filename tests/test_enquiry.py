@@ -354,7 +354,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/enquire/')
     tick(pg, 'zermatt')
     check(said(pg) == ["Zermatt: we'll propose stays that fit."] and pg.is_hidden('[data-stay-list]'), f'Zermatt: the line, no stays ({said(pg)})')
-    tick(pg, 'gstaad')
+    tick(pg, 'cortina')
     bare = [pg.get_attribute(f'#d-{x}', 'data-name') for x in ticked(pg, 'destination') if x not in IN]
     check(said(pg) == [f"{bare[0]} and {bare[1]}: we'll propose stays that fit."], f'two of them: one line naming both ({bare})')
     tick(pg, 'lech')
