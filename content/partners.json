@@ -3744,6 +3744,96 @@
     ]
   },
   {
+    "slug": "gardena-groednerhof",
+    "register": "Gardena Grödnerhof",
+    "name": "Gardena Grödnerhof",
+    "kind": "Hotel",
+    "type": "hotel",
+    "place": "val-gardena",
+    "location": "Ortisei, Val Gardena",
+    "card": "A five-star hotel in the centre of Ortisei, run by the same family since 1923, with its own garden and a large spa.",
+    "ski_access": "200 m from the Alpe di Siusi cable car",
+    "highlights": [
+      "Indoor pool and outdoor hot tub",
+      "Kids Club with childcare"
+    ],
+    "features": [
+      "pool",
+      "spa",
+      "hot-tub",
+      "gym"
+    ],
+    "amenities": [
+      "200 m from the Alpe di Siusi cable car",
+      "Ski bus to the lifts in Ortisei",
+      "Indoor pool",
+      "Outdoor hot tub",
+      "Saunas and steam bath",
+      "Fitness room",
+      "Kids Club with childcare",
+      "Three restaurants"
+    ],
+    "lead": "A five-star hotel in the centre of Ortisei, run by the same family since 1923, with a garden around it. The cable car to the Alpe di Siusi is 200 m away, and a passageway with escalators leads to the Seceda cable car, the way to the Sellaronda.",
+    "facts": [
+      "Rooms from about 30 to 50 m², and suites from about 55 to 110 m²",
+      "For families: chalet suites with two bedrooms and two bathrooms (about 75 to 110 m²), and connecting double rooms",
+      "The Chalet Seceda Suite, about 75 m², with a fireplace and its own sauna",
+      "The spa: an indoor pool of 17 by 7 m, an outdoor hot tub with a view of Ortisei, a Finnish sauna, a bio sauna, a steam bath, a cold-water pool and a separate spa for women",
+      "A fitness room, and a weekly programme with a trainer: yoga, stretching, aquagym",
+      "The Kids Club, with a climbing wall, a children's cinema and a craft corner: childcare from age three, from 3 to 11 p.m., six days a week; babysitting on request",
+      "Three restaurants: the Gardena Restaurant, the gourmet restaurant Anna Stuben, and 4 Sajons, which cooks with the seasons",
+      "A hotel ski bus to the lifts in Ortisei, and your own ski locker with a boot dryer",
+      "Winter excursions and snowshoe hikes with the hotel's guide"
+    ],
+    "why": "For families who want a village in the Dolomites at the door, the cable cars a short walk away, and an evening to themselves while the children are at the Kids Club.",
+    "links": [
+      {
+        "label": "gardena.it",
+        "url": "https://www.gardena.it/en/"
+      }
+    ],
+    "provider": "EverFlow is your contact before and during your stay. The stay itself is provided by the Gardena Grödnerhof, under the hotel's terms.",
+    "credit": "Gardena Grödnerhof",
+    "photos": [
+      {
+        "name": "exterior-winter",
+        "alt": "The Gardena Grödnerhof in the snow, with its small towers, and a red cable car cabin on the slope behind"
+      },
+      {
+        "name": "outdoor-hot-tub",
+        "alt": "The outdoor hot tub, with a view of the snowy roofs of Ortisei"
+      },
+      {
+        "name": "indoor-pool",
+        "alt": "The indoor pool, with walls of weathered wood and loungers beside it"
+      },
+      {
+        "name": "superior-room",
+        "alt": "A Superior room in light pine, with a sofa and wooden beams"
+      },
+      {
+        "name": "chalet-seceda-suite",
+        "alt": "The living room of the Chalet Seceda Suite, with a lit fireplace in grey stone"
+      },
+      {
+        "name": "anna-stuben",
+        "alt": "The restaurant Anna Stuben, in light wood, with round tables and a wall of wine shelves"
+      },
+      {
+        "name": "4-sajons",
+        "alt": "The restaurant 4 Sajons, a small wood-panelled room with tables laid in white"
+      },
+      {
+        "name": "gardena-restaurant",
+        "alt": "The Gardena Restaurant, with armchairs at tables beside tall windows onto the snow"
+      },
+      {
+        "name": "garden-at-dusk",
+        "alt": "The modern wing of the hotel at dusk, its lounge lit behind the glass, with the snowy garden in front"
+      }
+    ]
+  },
+  {
     "slug": "apartments-las-lenas",
     "register": "Apartments Las Leñas (Edificio Atenas)",
     "name": "Atenas Building",

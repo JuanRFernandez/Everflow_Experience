@@ -531,6 +531,51 @@
       "how": "By car, San Cassiano is about an hour and a half from Bolzano Airport, two hours from Innsbruck Airport and two and a half hours from Venice Airport. By train to Brunico, a little over 30 km away, and on by bus or taxi."
     },
     {
+      "slug": "val-gardena",
+      "name": "Val Gardena",
+      "country": "italy",
+      "area": "Dolomites · South Tyrol",
+      "lat": 46.5747,
+      "lon": 11.6717,
+      "image": {
+        "src": "assets/img/destinations/val-gardena",
+        "alt": "Ortisei at dusk in the snow, its lights beyond the garden of the Gardena Grödnerhof",
+        "credit": "Gardena Grödnerhof",
+        "partner": "gardena-groednerhof"
+      },
+      "tagline": "Three villages in the Dolomites, linked to the Sellaronda, the Seceda and the Alpe di Siusi.",
+      "intro": "Val Gardena is a valley in the Dolomites, a UNESCO World Heritage Site, with three villages close together: Ortisei, Santa Cristina and Selva. It has a language of its own, Ladin, and a woodcarving tradition that goes back centuries. The Sellaronda, the ski circuit around the Sella massif, can be joined from all three.",
+      "facts": [
+        [
+          "Region",
+          "South Tyrol, Italy"
+        ],
+        [
+          "Ski area",
+          "175 km of slopes with the Alpe di Siusi, part of Dolomiti Superski (1,200 km on one ski pass)"
+        ],
+        [
+          "Longest run",
+          "La Longia, 10.5 km from the Seceda down to Ortisei"
+        ],
+        [
+          "World Cup",
+          "The men's race on the Saslong, every year"
+        ],
+        [
+          "Nearest airports",
+          "Bolzano (40 km), Innsbruck (120 km), Verona (190 km)"
+        ],
+        [
+          "Best for",
+          "Families, first turns on gentle slopes, the Sellaronda"
+        ]
+      ],
+      "who": "Families and beginners, who find gentle slopes on the Alpe di Siusi, and good skiers who come for the Sellaronda, the Saslong and the long run from the Seceda.",
+      "when": "Winter for skiing, cross-country skiing and snowshoe hikes; summer for hiking and mountain biking.",
+      "how": "By car, leave the Brenner motorway (A22) at Chiusa/Val Gardena: Ortisei is about 25 minutes from the exit. By train to Bolzano, Ponte Gardena or Bressanone, and on by bus."
+    },
+    {
       "slug": "cortina",
       "name": "Cortina d'Ampezzo",
       "map_label": "Cortina",
