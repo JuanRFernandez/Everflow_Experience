@@ -371,7 +371,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/enquire/')
     tick(pg, 'zermatt')
     check(said(pg) == ["Zermatt: we'll propose stays that fit."] and pg.is_hidden('[data-stay-list]'), f'Zermatt: the line, no stays ({said(pg)})')
-    tick(pg, 'cortina')
+    tick(pg, 'garmisch-partenkirchen')
     bare = [pg.get_attribute(f'#d-{x}', 'data-name') for x in ticked(pg, 'destination') if x not in IN]
     check(said(pg) == [f"{bare[0]} and {bare[1]}: we'll propose stays that fit."], f'two of them: one line naming both ({bare})')
     tick(pg, 'lech')
@@ -780,8 +780,8 @@ with sync_playwright() as pw:
     check(said(pg) == ['Zermatt e Innsbruck: te propondremos alojamientos adecuados.'], f'Spanish says "e" before the sound i ({said(pg)})')
     goto_without_stays(pg, '/es/enquire/?destination=zermatt,italy', 'italy')
     check(said(pg) == ['Zermatt e Italia: te propondremos alojamientos adecuados.'] and pg.text_content('[data-trip-where]') == 'Zermatt, Italia', f'a whole country by its name in Spanish ({said(pg)})')
-    pg.goto(f'{BASE}/es/enquire/?destination=innsbruck,cortina')
-    check(said(pg) == ["Innsbruck y Cortina d'Ampezzo: te propondremos alojamientos adecuados."], f'and "y" elsewhere ({said(pg)})')
+    pg.goto(f'{BASE}/es/enquire/?destination=innsbruck,garmisch-partenkirchen')
+    check(said(pg) == ['Innsbruck y Garmisch-Partenkirchen: te propondremos alojamientos adecuados.'], f'and "y" elsewhere ({said(pg)})')
     check(not errors, f'no script errors ({errors[:2]})')
 
     # 12. without the script: every choice shows, the noscript note leads to e-mail and WhatsApp

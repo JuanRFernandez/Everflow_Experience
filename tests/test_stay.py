@@ -69,9 +69,9 @@ with sync_playwright() as pw:
     # ---- filters: Where | Type | Guests | Must-haves | Show N stays
     partners = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
     stays = [(p, r) for p in partners for r in (p.get('residences') or [None])]
-    WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'gstaad', 'berchtesgaden', 'munich', 'alta-badia', 'val-gardena', 'las-lenas']
+    WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'gstaad', 'berchtesgaden', 'munich', 'alta-badia', 'val-gardena', 'cortina', 'las-lenas']
     COUNTRIES = {'austria': ['lech', 'kitzbuehel', 'seefeld'], 'france': ['megeve', 'courchevel'], 'switzerland': ['laax', 'gstaad', 'engelberg'],
-                 'germany': ['berchtesgaden', 'munich'], 'italy': ['alta-badia', 'val-gardena'], 'argentina': ['las-lenas']}
+                 'germany': ['berchtesgaden', 'munich'], 'italy': ['alta-badia', 'val-gardena', 'cortina'], 'argentina': ['las-lenas']}
     pg.goto(BASE + '/stay/')
     total = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.length')
     check(total == len(stays), f'every hotel and every house is a card ({total})')
@@ -79,11 +79,11 @@ with sync_playwright() as pw:
     check(visible_cards(pg) == 12 and pg.is_visible('[data-show-more]'), f'twelve stays show at first, then "Show more stays" ({visible_cards(pg)})')
     check(pg.inner_text('[data-filter-count]') == f'{total} stays' and pg.inner_text('.filter-bar [data-filter-show]') == f'Show {total} stays',
           'the count and the button say every stay')
-    first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 13).map(e => e.dataset.place)')
-    check(first == WHERE, f'the first thirteen stays: one in each destination, the featured first ({first})')
+    first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 14).map(e => e.dataset.place)')
+    check(first == WHERE, f'the first fourteen stays: one in each destination, the featured first ({first})')
     order = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.dataset.place)')
-    check(order[13:16] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[13:17]})')
-    check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.querySelector(".card-title").textContent)')[13]
+    check(order[14:17] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[14:18]})')
+    check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.querySelector(".card-title").textContent)')[14]
           == 'Hotel & Chalet Aurelio', 'and within a destination its partners take turns: Lech\'s second stay is Aurelio, not a second chalet')
 
     # the panels: one open at a time; Escape, a click outside and "Done" close it
@@ -197,7 +197,7 @@ with sync_playwright() as pw:
           'guests: the stays that take as many, and those that do not say (a hotel)')
     totals = pg.evaluate('''() => { const n = {}; document.querySelectorAll("#stay-grid > .card").forEach(c =>
         (c.dataset.features || "").split(" ").filter(Boolean).forEach(f => { n[f] = (n[f] || 0) + 1; })); return n; }''')
-    check(totals == {'ski-in': 8, 'pool': 35, 'spa': 48, 'hot-tub': 27, 'gym': 26}, f'the must-haves of all stays ({totals})')
+    check(totals == {'ski-in': 8, 'pool': 36, 'spa': 49, 'hot-tub': 27, 'gym': 27}, f'the must-haves of all stays ({totals})')
 
     # a country in the address: its stays, its photos open on it, the language menu keeps it
     check(fitting('place=austria,megeve') == count(lambda p, x: p['place'] in ('lech', 'kitzbuehel', 'seefeld', 'megeve')), 'a country and a place of another one: the stays of both')
