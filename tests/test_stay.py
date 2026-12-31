@@ -69,9 +69,9 @@ with sync_playwright() as pw:
     # ---- filters: Where | Type | Guests | Must-haves | Show N stays
     partners = json.load(open(os.path.join(ROOT, 'content', 'partners.json'), encoding='utf-8'))
     stays = [(p, r) for p in partners for r in (p.get('residences') or [None])]
-    WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'gstaad', 'berchtesgaden', 'munich', 'las-lenas']
+    WHERE = ['lech', 'courchevel', 'laax', 'engelberg', 'megeve', 'kitzbuehel', 'seefeld', 'gstaad', 'berchtesgaden', 'munich', 'alta-badia', 'las-lenas']
     COUNTRIES = {'austria': ['lech', 'kitzbuehel', 'seefeld'], 'france': ['megeve', 'courchevel'], 'switzerland': ['laax', 'gstaad', 'engelberg'],
-                 'germany': ['berchtesgaden', 'munich'], 'argentina': ['las-lenas']}
+                 'germany': ['berchtesgaden', 'munich'], 'italy': ['alta-badia'], 'argentina': ['las-lenas']}
     pg.goto(BASE + '/stay/')
     total = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.length')
     check(total == len(stays), f'every hotel and every house is a card ({total})')
@@ -79,11 +79,11 @@ with sync_playwright() as pw:
     check(visible_cards(pg) == 12 and pg.is_visible('[data-show-more]'), f'twelve stays show at first, then "Show more stays" ({visible_cards(pg)})')
     check(pg.inner_text('[data-filter-count]') == f'{total} stays' and pg.inner_text('.filter-bar [data-filter-show]') == f'Show {total} stays',
           'the count and the button say every stay')
-    first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 11).map(e => e.dataset.place)')
-    check(first == WHERE, f'the first eleven stays: one in each destination, the featured first ({first})')
+    first = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 12).map(e => e.dataset.place)')
+    check(first == WHERE, f'the first twelve stays: one in each destination, the featured first ({first})')
     order = pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.dataset.place)')
-    check(order[11:14] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[11:15]})')
-    check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.slice(0, 12).map(e => e.querySelector(".card-title").textContent)')[11]
+    check(order[12:15] == ['lech', 'courchevel', 'megeve'], f'then the destinations with more stays take turns ({order[12:16]})')
+    check(pg.eval_on_selector_all('#stay-grid > .card', 'els => els.map(e => e.querySelector(".card-title").textContent)')[12]
           == 'Hotel & Chalet Aurelio', 'and within a destination its partners take turns: Lech\'s second stay is Aurelio, not a second chalet')
 
     # the panels: one open at a time; Escape, a click outside and "Done" close it
@@ -197,7 +197,7 @@ with sync_playwright() as pw:
           'guests: the stays that take as many, and those that do not say (a hotel)')
     totals = pg.evaluate('''() => { const n = {}; document.querySelectorAll("#stay-grid > .card").forEach(c =>
         (c.dataset.features || "").split(" ").filter(Boolean).forEach(f => { n[f] = (n[f] || 0) + 1; })); return n; }''')
-    check(totals == {'ski-in': 8, 'pool': 33, 'spa': 46, 'hot-tub': 25, 'gym': 24}, f'the must-haves of all stays ({totals})')
+    check(totals == {'ski-in': 8, 'pool': 34, 'spa': 47, 'hot-tub': 26, 'gym': 25}, f'the must-haves of all stays ({totals})')
 
     # a country in the address: its stays, its photos open on it, the language menu keeps it
     check(fitting('place=austria,megeve') == count(lambda p, x: p['place'] in ('lech', 'kitzbuehel', 'seefeld', 'megeve')), 'a country and a place of another one: the stays of both')
@@ -377,7 +377,7 @@ with sync_playwright() as pw:
         ROWS = """els => { const r = {}; els.filter(e => e.offsetParent).forEach(e => { const y = Math.round(e.getBoundingClientRect().top); r[y] = (r[y] || 0) + 1; });
             return Object.keys(r).sort((a, b) => a - b).map(k => r[k]); }"""
         rows = pp.eval_on_selector_all('#filter-place .country-tab', ROWS)
-        check(rows == ([3, 2] if width == 390 else [2, 2, 1]), f'{width} px: the countries in rows that fit ({rows})')
+        check(rows == ([3, 3] if width == 390 else [2, 2, 2]), f'{width} px: the countries in rows that fit ({rows})')
         cut = pp.eval_on_selector_all('#filter-place .country-name, #filter-place .country-held', 'els => els.filter(e => e.getBoundingClientRect().right > e.parentNode.getBoundingClientRect().right - 4).map(e => e.textContent)')
         check(cut == [], f'{width} px: every name and number fits its button ({cut})')
         open_country(pp, 'austria')
@@ -410,7 +410,7 @@ with sync_playwright() as pw:
     tp.click('[data-filter-open]')
     open_country(tp, 'austria')
     rows = [tp.eval_on_selector_all(q, ROWS) for q in ('#filter-place .country-tab', '#filter-place .place-pick')]
-    check(rows == [[5], [3]], f'800 px: the sheet shows the countries in one row and Austria\'s photos in one ({rows})')
+    check(rows == [[6], [3]], f'800 px: the sheet shows the countries in one row and Austria\'s photos in one ({rows})')
     # widening the window with the sheet open: the sheet closes and the focus goes to the bar, not to the hidden button
     tp.focus('#fp-lech')
     tp.set_viewport_size({'width': 1280, 'height': 900})

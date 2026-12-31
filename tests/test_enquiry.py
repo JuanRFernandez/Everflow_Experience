@@ -229,6 +229,20 @@ def until(pg, done, seconds=2):  # a state the page reaches by itself (a smooth 
     return done()
 
 
+def goto_without_stays(pg, address, country):
+    """The enquiry page at this address, served as it would be if none of our stays were in the country."""
+    with open(os.path.join(ROOT, '_site', *urlparse(address).path.strip('/').split('/'), 'index.html'), encoding='utf-8') as f:
+        page = f.read()
+    for slug in stays_in(country):
+        page, taken = re.subn(rf'<li class="stay-pick"(?:(?!</li>).)*? id="s-{slug}"(?:(?!</li>).)*</li>', '', page, flags=re.S)
+        check(taken == 1, f'{address}: the card of {slug} is taken out')
+    for slug in [country, *IN[country]]:
+        page = re.sub(rf'( id="d-{slug}"[^>]* data-types=")[^"]*"', r'\1"', page)
+    pg.route(BASE + address, lambda r: r.fulfill(body=page, content_type='text/html; charset=utf-8'))
+    pg.goto(BASE + address)
+    pg.unroute(BASE + address)
+
+
 def whatsapp_text(pg, fill=True):
     if fill:
         pg.fill('#f-name', 'Test Guest')
@@ -314,7 +328,7 @@ with sync_playwright() as pw:
     pg.check('#d-cortina')
     check(where() == "Zermatt, Cortina d'Ampezzo" and held(pg, 'italy') == '1 chosen', f'a place of Italy instead of the whole country ({where()})')
     pg.uncheck('#d-cortina')
-    check(where() == 'Zermatt, Italy' and held(pg, 'italy') == '1 place', f'let go again: the whole country, as before ({where()})')
+    check(where() == 'Zermatt, Italy' and held(pg, 'italy') == f"{len(IN['italy'])} places", f'let go again: the whole country, as before ({where()})')
     pg.reload()
     check(where() == 'Zermatt, Italy' and places() == IN['switzerland'] + IN['italy'] and held(pg, 'switzerland') == '1 chosen', f'a reload keeps both, their photos in view ({where()})')
     pg.click(tile('switzerland'))
@@ -338,9 +352,12 @@ with sync_playwright() as pw:
     pg.keyboard.press('Space')
     check(where() == 'Not sure yet' and ticked(pg, 'destination') == [] and places() == [], f'ticked by hand, it lets the countries go ({where()})')
     pg.goto(BASE + '/enquire/?destination=italy')
-    note = "Italy: we'll propose stays that fit."
-    check(ticked(pg, 'destination') == ['italy'] and places() == ['cortina'] and said(pg) == [note],
-          f'a link with a country: ticked, its photo in view; no stay of ours there, and the line says so ({said(pg)})')
+    check(ticked(pg, 'destination') == ['italy'] and places() == IN['italy'] and sorted(shown(pg, 'stay')) == stays_in('italy'),
+          f'a link with a country: ticked, its photos and its stays in view ({shown(pg, "stay")})')
+    # every country has a stay of ours now, so the page is served without Italy's
+    goto_without_stays(pg, '/enquire/?destination=italy', 'italy')
+    check(ticked(pg, 'destination') == ['italy'] and places() == IN['italy'] and shown(pg, 'stay') == [] and said(pg) == ["Italy: we'll propose stays that fit."],
+          f'a country without a stay of ours: the line says so ({said(pg)})')
     pg.goto(BASE + '/enquire/?destination=austria,lech,megeve')
     check(where() == 'Lech am Arlberg, Megève' and query(pg) == {'destination': ['lech,megeve']}, f'a link with a country and a place of it: the place narrows it ({where()})')
     pg.goto(BASE + '/enquire/')
@@ -761,7 +778,7 @@ with sync_playwright() as pw:
     pg.check('#d-zermatt')
     pg.check('#d-innsbruck')
     check(said(pg) == ['Zermatt e Innsbruck: te propondremos alojamientos adecuados.'], f'Spanish says "e" before the sound i ({said(pg)})')
-    pg.goto(f'{BASE}/es/enquire/?destination=zermatt,italy')
+    goto_without_stays(pg, '/es/enquire/?destination=zermatt,italy', 'italy')
     check(said(pg) == ['Zermatt e Italia: te propondremos alojamientos adecuados.'] and pg.text_content('[data-trip-where]') == 'Zermatt, Italia', f'a whole country by its name in Spanish ({said(pg)})')
     pg.goto(f'{BASE}/es/enquire/?destination=innsbruck,cortina')
     check(said(pg) == ["Innsbruck y Cortina d'Ampezzo: te propondremos alojamientos adecuados."], f'and "y" elsewhere ({said(pg)})')
@@ -812,7 +829,10 @@ with sync_playwright() as pw:
     check('By request' not in pg.inner_text('main') and 'Available now' not in pg.inner_text('main'), 'home: no "By request"')
     logo = pg.evaluate('(() => { const i = document.querySelector(".brand img"); return [i.getAttribute("src"), i.naturalWidth > 0, i.getBoundingClientRect().height]; })()')
     check(logo[0] == '/assets/img/brand/wordmark-ink.svg' and logo[1] and 40 < logo[2] < 44, f'the header wordmark is the SVG and renders ({logo})')
-    flogo = pg.evaluate('(() => { const i = document.querySelector(".footer-brand img"); return [i.getAttribute("src"), i.naturalWidth > 0]; })()')
+    FLOGO = '(() => { const i = document.querySelector(".footer-brand img"); return [i.getAttribute("src"), i.naturalWidth > 0]; })()'
+    pg.locator('.footer-brand img').scroll_into_view_if_needed()  # it loads when it comes near the screen
+    until(pg, lambda: pg.evaluate(FLOGO)[1])
+    flogo = pg.evaluate(FLOGO)
     check(flogo == ['/assets/img/brand/wordmark-white.svg', True], f'the footer wordmark is the white SVG ({flogo})')
     check(pg.locator('#guests').count() == 0, 'no guests\' section while there are no testimonials')
     marks = pg.evaluate('''() => { const f = document.createElement("figure"); f.className = "quote"; f.innerHTML = "<blockquote><p>x</p></blockquote>";

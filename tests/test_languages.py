@@ -168,7 +168,7 @@ with sync_playwright() as pw:
     steps = pg.eval_on_selector_all('#enquiry .step-title', 'els => els.map(e => e.textContent.trim())')
     check(steps == ['Wohin?', 'Unterkünfte', 'Wann und wer', 'Ihre Angaben'], f'the four steps in German ({steps})')
     where = pg.eval_on_selector_all('#g-destination .country-name, #g-destination .country-held, label[for="f-advise"]', 'els => els.map(e => e.textContent.trim())')
-    check(where == ['Österreich', '1 ausgewählt', 'Frankreich', '1 ausgewählt', 'Schweiz', '5 Orte', 'Deutschland', '3 Orte', 'Italien', '1 Ort', 'Argentinien', '1 Ort',
+    check(where == ['Österreich', '1 ausgewählt', 'Frankreich', '1 ausgewählt', 'Schweiz', '5 Orte', 'Deutschland', '3 Orte', 'Italien', '2 Orte', 'Argentinien', '1 Ort',
                     'Noch nicht sicher'], f'the country first, in German ({where})')
     check(pg.inner_text('.more > summary').split('\n')[0].startswith('Skiunterricht und Aktivitäten') and pg.inner_text('.more-held') == '2 ausgewählt'
           and pg.inner_text('.form-legend') == '* Pflichtfeld', 'the activities, two chosen, and the note on the required fields in German')

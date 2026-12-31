@@ -3654,6 +3654,96 @@
     ]
   },
   {
+    "slug": "aman-rosa-alpina",
+    "register": "Aman Rosa Alpina",
+    "name": "Aman Rosa Alpina",
+    "kind": "Hotel",
+    "type": "hotel",
+    "place": "alta-badia",
+    "location": "San Cassiano, Alta Badia",
+    "card": "51 rooms and suites in the village of San Cassiano, below the peaks of the Dolomites, with a spa on two floors facing the forest.",
+    "ski_access": "Shuttle to the Piz Sorega lift",
+    "highlights": [
+      "Heated outdoor pool, two indoor pools",
+      "Playroom and Teen Lounge"
+    ],
+    "features": [
+      "pool",
+      "spa",
+      "hot-tub",
+      "gym"
+    ],
+    "amenities": [
+      "Shuttle to the Piz Sorega lift",
+      "Ski Butler",
+      "Heated outdoor pool, two indoor pools",
+      "1,684 m² Aman Spa",
+      "Hot tub",
+      "Fitness centre",
+      "Playroom and Teen Lounge",
+      "Two restaurants and a lounge"
+    ],
+    "lead": "A hotel in the village of San Cassiano, in the heart of the Dolomites. Its 51 rooms and suites, designed by Jean-Michel Gathy in natural wood and stone, look onto the mountains, the forest or the village, and most have a fireplace. The shuttle to the Piz Sorega lift, 300 m away, runs all day.",
+    "facts": [
+      "51 rooms and suites, from 40 m²; several can be connected for a family or a group",
+      "The Aman Suite, 158 m²: two bedrooms, each with its own bathroom, a south-facing terrace and a dining table for six",
+      "The Aman Spa, 1,684 m² on two floors: a 20 m heated outdoor infinity pool with a hot tub, an indoor pool for guests from age 16, a heated indoor pool for families, two saunas, a steam bath and seven treatment suites",
+      "A 210 m² fitness centre and a yoga studio",
+      "A Ski Butler arranges the ski fitting before you arrive and has your equipment ready every morning",
+      "Two restaurants, The Grill (Mediterranean dishes from a live grill) and Enju (Japanese shabu-shabu), and the lounge Il Salotto, a piano bar in the evening",
+      "Breakfast in the Heritage Room, with a view of the forest",
+      "A playroom with a climbing wall, a Teen Lounge, a billiard room and three cinema rooms",
+      "One ski pass for the 1,200 km of slopes of Dolomiti Superski"
+    ],
+    "why": "For families and couples who want an Italian mountain village, their ski equipment ready every morning, and a spa and a fire to come back to.",
+    "links": [
+      {
+        "label": "aman.com",
+        "url": "https://www.aman.com/resorts/aman-rosa-alpina"
+      }
+    ],
+    "provider": "EverFlow is your contact before and during your stay. The stay itself is provided by Aman Rosa Alpina, under the hotel's terms.",
+    "credit": "Aman Rosa Alpina",
+    "photos": [
+      {
+        "name": "exterior",
+        "alt": "Aman Rosa Alpina in the snow, its wooden balconies below the rock walls of the Dolomites"
+      },
+      {
+        "name": "rosa-alpina-suite",
+        "alt": "The living room of a Rosa Alpina Suite, with a balcony facing the village church and the snowy peaks"
+      },
+      {
+        "name": "bathroom",
+        "alt": "A bathroom with a dark freestanding tub in front of a curtained window"
+      },
+      {
+        "name": "outdoor-pool",
+        "alt": "The heated outdoor infinity pool, steaming in the cold, with the forest and the mountains behind"
+      },
+      {
+        "name": "indoor-pool",
+        "alt": "The indoor pool, dark and still, with sofas in warm light behind it"
+      },
+      {
+        "name": "entrance-hall",
+        "alt": "The entrance hall, with a grand piano and tall windows onto the snowy forest"
+      },
+      {
+        "name": "il-salotto",
+        "alt": "The lounge Il Salotto, with armchairs around a lit fireplace beside a tall window"
+      },
+      {
+        "name": "heritage-room",
+        "alt": "The Heritage Room, with tables laid along the windows onto the snowy forest"
+      },
+      {
+        "name": "slopes",
+        "alt": "Snowy meadows with scattered fir trees below the rocky peaks of the Dolomites"
+      }
+    ]
+  },
+  {
     "slug": "apartments-las-lenas",
     "register": "Apartments Las Leñas (Edificio Atenas)",
     "name": "Atenas Building",
