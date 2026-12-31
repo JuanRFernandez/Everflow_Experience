@@ -45,7 +45,7 @@ with sync_playwright() as pw:
     pg.goto(BASE + '/destinations/')
     pins = json.loads(pg.get_attribute('[data-pins]', 'data-pins'))
     names = [p['n'] for p in pins]
-    check('Las Leñas' not in names and len(names) == 16, f'the map pins: {len(names)}, without Las Leñas')
+    check('Las Leñas' not in names and len(names) == 17, f'the map pins: {len(names)}, without Las Leñas')
     check(pg.locator('.map-beyond a[href="/destinations/las-lenas/"]').count() == 1, 'below the map: "Not on this map: Las Leñas"')
     check(pg.locator('#argentina').count() == 1, 'an Argentina block')
     check(pg.locator('#argentina a[href="/destinations/las-lenas/"]').count() >= 1, 'the block links to Las Leñas')
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     except Exception:
         pass
     markers = pg.eval_on_selector_all('.leaflet-marker-icon', 'els => els.map(e => e.title)')
-    check(len(markers) == 16 and 'Las Leñas' not in markers, f'the interactive map shows {len(markers)} pins, without Las Leñas')
+    check(len(markers) == 17 and 'Las Leñas' not in markers, f'the interactive map shows {len(markers)} pins, without Las Leñas')
     outside[:] = before_map
 
     # ---- /destinations/las-lenas/
