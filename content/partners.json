@@ -3321,6 +3321,114 @@
     ]
   },
   {
+    "slug": "the-alpina-gstaad",
+    "register": "The Alpina Gstaad",
+    "name": "The Alpina Gstaad",
+    "kind": "Hotel",
+    "type": "hotel",
+    "place": "gstaad",
+    "location": "Gstaad",
+    "card": "A five-star hotel on a sunny slope above Gstaad, with a Six Senses Spa and a kids' club.",
+    "ski_access": "Shuttle to the Gstaad lifts",
+    "highlights": [
+      "Indoor and heated outdoor pool",
+      "Four restaurants"
+    ],
+    "features": [
+      "pool",
+      "spa",
+      "hot-tub",
+      "gym"
+    ],
+    "amenities": [
+      "Shuttle to the Gstaad lifts",
+      "Ski rental next to the entrance",
+      "Indoor and heated outdoor pool",
+      "2,000 m² Six Senses Spa",
+      "Hot tub",
+      "Fitness centre",
+      "Tree House Club for children",
+      "Four restaurants"
+    ],
+    "lead": "A five-star hotel on a sunny slope above Gstaad. All 55 rooms and suites have a private terrace, and the hotel is home to the first Six Senses Spa in Switzerland. Its shuttle takes guests to the ski lifts in Gstaad: Eggli, Wispile and Wasserngrat.",
+    "facts": [
+      "55 rooms and suites, all with a private terrace; the Junior Suites, 63 m², have a fireplace",
+      "For a family or a group of friends: the Chalet Suite (225 m²) and the Panorama Residence (400 m²), each with three en-suite bedrooms for up to six guests, a fireplace and a kitchen",
+      "The Six Senses Spa, 2,000 m²: a 25 m indoor pool with two hot tubs, a heated outdoor pool, saunas, steam baths and a Himalayan salt grotto; a fitness centre, from age 16",
+      "The Tree House Club: experienced childcare professionals and a weekly programme for children (under four with an adult); babysitting on request",
+      "Four restaurants: the Italian-inspired Monti, the Japanese Megu, the Swiss Stübli (in winter) and The Alpina Lounge & Terrace; also a Japanese whisky bar and a cigar lounge",
+      "Ski passes from the concierge, and a ski shop with rental next to the main entrance",
+      "Taxi transfers to the other lifts, among them Saanenmöser, Schönried and Glacier 3000, most within 30 minutes",
+      "A private cinema"
+    ],
+    "why": "For families who want a calm village and everything in one place: two pools, a kids' club, four restaurants, and a shuttle to the lifts.",
+    "links": [
+      {
+        "label": "thealpinagstaad.ch",
+        "url": "https://www.thealpinagstaad.ch/en"
+      }
+    ],
+    "provider": "EverFlow is your contact before and during your stay. The stay itself is provided by The Alpina Gstaad, under the hotel's terms.",
+    "credit": "The Alpina Gstaad",
+    "photos": [
+      {
+        "name": "exterior-winter",
+        "alt": "The Alpina Gstaad on a sunny winter day, its pointed towers above snow-covered firs"
+      },
+      {
+        "name": "deluxe-room",
+        "alt": "A Deluxe Room, with a sofa and a balcony onto the snowy mountains",
+        "credit": "The Alpina Gstaad / Michael Sinclair"
+      },
+      {
+        "name": "junior-suite",
+        "alt": "A Junior Suite, with a lit stone fireplace, an armchair and the bedroom behind",
+        "credit": "The Alpina Gstaad / Michael Sinclair"
+      },
+      {
+        "name": "balcony",
+        "alt": "The balcony of a Junior Suite, with two chairs facing the snowy valley",
+        "credit": "The Alpina Gstaad / Michael Sinclair"
+      },
+      {
+        "name": "indoor-pool",
+        "alt": "The indoor pool, with loungers and a round skylight in a dark timber ceiling"
+      },
+      {
+        "name": "outdoor-pool",
+        "alt": "The heated outdoor pool, steaming in the snow"
+      },
+      {
+        "name": "salt-grotto",
+        "alt": "The Himalayan salt grotto, with three loungers in front of a glowing wall of salt"
+      },
+      {
+        "name": "tree-house-club",
+        "alt": "The Tree House Club, with a slide, a wooden tree house and red tables set with pencils",
+        "credit": "The Alpina Gstaad / Riechsteiner Fotografie"
+      },
+      {
+        "name": "monti",
+        "alt": "The restaurant Monti, with a wooden ceiling and arched windows onto the snow",
+        "credit": "The Alpina Gstaad / Giulio Ghirardi"
+      },
+      {
+        "name": "swiss-stuebli",
+        "alt": "The Swiss Stübli, lined with old wood, with tables laid in red",
+        "credit": "The Alpina Gstaad / Urs Homberger"
+      },
+      {
+        "name": "view",
+        "alt": "The view from a balcony over the snowy roofs of Gstaad and the mountains behind"
+      },
+      {
+        "name": "exterior-dusk",
+        "alt": "The Alpina Gstaad lit up at dusk, below a snowy forest",
+        "credit": "The Alpina Gstaad / Marcus Gyger"
+      }
+    ]
+  },
+  {
     "slug": "schlosshotel-kitzbuehel",
     "register": "Schlosshotel Kitzbühel",
     "name": "Schlosshotel Kitzbühel",
