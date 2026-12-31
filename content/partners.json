@@ -3834,6 +3834,86 @@
     ]
   },
   {
+    "slug": "the-first-cortina",
+    "register": "The First Cortina",
+    "name": "The First Cortina",
+    "kind": "Hotel",
+    "type": "hotel",
+    "place": "cortina",
+    "location": "Corso Italia, Cortina d'Ampezzo",
+    "card": "A newly renovated five-star hotel on Corso Italia, in the heart of Cortina, with larch wood, stone and a balcony for every room.",
+    "highlights": [
+      "Panoramic pool and spa",
+      "Ski room and equipment rental",
+      "Zuma and Velo restaurants"
+    ],
+    "features": [
+      "pool",
+      "spa",
+      "gym"
+    ],
+    "amenities": [
+      "On Corso Italia",
+      "Balcony for every room",
+      "Panoramic pool",
+      "Spa on two floors",
+      "Gym",
+      "Ski room and equipment rental",
+      "Zuma and Velo restaurants",
+      "Parking with electric charging"
+    ],
+    "lead": "A newly renovated five-star hotel in the heart of Cortina d'Ampezzo, on Corso Italia, a few steps from the boutiques, cafés and restaurants. All 76 rooms and suites have a private balcony that looks out on the mountains.",
+    "facts": [
+      "Rooms from 21 to 37 m² and suites from 32 to 44 m², each with a private balcony",
+      "The Enrosadira Penthouse, up to 140 m² for up to 8 guests: one, two or three bedrooms, its own kitchen, a panoramic terrace, a sauna and a steam bath",
+      "For families: Junior Suites with a sofa bed for up to three guests, suites with a separate bedroom, and some rooms that can be combined",
+      "The Revivo Spa on two floors: an indoor pool that opens onto an outdoor relaxation area, a sauna, a hammam, six treatment rooms and a gym",
+      "Zuma, with contemporary Japanese cuisine: sushi, sashimi and dishes from the robata grill",
+      "Velo, the hotel's Italian restaurant and pastry lounge, from breakfast and all through the day",
+      "A ski room, equipment rental in the hotel, alpine guides, and electric mountain bikes to rent",
+      "Indoor and outdoor parking, with fast charging for electric cars"
+    ],
+    "why": "For skiers who want the town as much as the mountain: Corso Italia at the door, a pool and a spa after the slopes, and the choice between Japanese and Italian for dinner.",
+    "links": [
+      {
+        "label": "pavilionshotels.com",
+        "url": "https://www.pavilionshotels.com/destinations/italy/thefirstcortina/"
+      }
+    ],
+    "provider": "EverFlow is your contact before and during your stay. The stay itself is provided by The First Cortina, under the hotel's terms.",
+    "credit": "The First Cortina",
+    "photos": [
+      {
+        "name": "exterior",
+        "alt": "The First Cortina in the sun, with its name on the wooden front, balconies beside it and snow on a roof nearby"
+      },
+      {
+        "name": "lobby",
+        "alt": "The lobby, with a pillar of rough stone, two tall vases of dried grasses and the reception desks behind"
+      },
+      {
+        "name": "room",
+        "alt": "A room in dark tones, with a leather bed base, a low wooden table and the bathroom through a doorway"
+      },
+      {
+        "name": "bed",
+        "alt": "A bed with white linen and a knitted throw, and a lamp lit on the bedside table"
+      },
+      {
+        "name": "entrance",
+        "alt": "The entrance at Christmas, with a decorated tree, red baubles and the door to the restaurant Zuma"
+      },
+      {
+        "name": "velo-spaghettone",
+        "alt": "Spaghettone cacio e pepe at Velo, the hotel's Italian restaurant"
+      },
+      {
+        "name": "velo-berry-tart",
+        "alt": "A tart with strawberries, raspberries, blackberries and blueberries, from the pastry lounge Velo"
+      }
+    ]
+  },
+  {
     "slug": "apartments-las-lenas",
     "register": "Apartments Las Leñas (Edificio Atenas)",
     "name": "Atenas Building",
